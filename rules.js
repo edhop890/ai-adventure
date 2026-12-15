@@ -1,16 +1,91 @@
 // Game rules that live in code, so the AI can't fudge them.
+// The rules are original but follow familiar tabletop conventions:
+// a d20 plus an ability modifier plus a proficiency bonus, against a target number.
 
 export const STATS = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];
+export const STAT_NAMES = { STR: "Strength", DEX: "Dexterity", CON: "Constitution", INT: "Intelligence", WIS: "Wisdom", CHA: "Charisma" };
 
-export const CLASSES = {
-  Fighter: { hitDie: 10, ac: 16, items: ["Longsword", "Shield", "Chain shirt", "Backpack", "Rations (5 days)", "Torch x3"], gold: 15 },
-  Rogue:   { hitDie: 8,  ac: 14, items: ["Short sword", "Dagger x2", "Leather armour", "Thieves' tools", "Hooded cloak", "Rope (50 ft)"], gold: 20 },
-  Wizard:  { hitDie: 6,  ac: 11, items: ["Quarterstaff", "Spellbook", "Component pouch", "Ink and quill", "Robes", "Candles x5"], gold: 10 },
-  Cleric:  { hitDie: 8,  ac: 16, items: ["Mace", "Shield", "Scale mail", "Holy symbol", "Prayer book", "Healer's kit"], gold: 12 },
-  Ranger:  { hitDie: 10, ac: 14, items: ["Longbow", "Arrows x20", "Short sword", "Leather armour", "Hunting trap", "Bedroll"], gold: 12 },
-  Bard:    { hitDie: 8,  ac: 13, items: ["Rapier", "Lute", "Leather armour", "Fine clothes", "Letter of introduction", "Wine skin"], gold: 18 },
+export const SKILLS = {
+  Athletics: "STR",
+  Acrobatics: "DEX", "Sleight of Hand": "DEX", Stealth: "DEX",
+  Arcana: "INT", History: "INT", Investigation: "INT", Nature: "INT", Religion: "INT",
+  "Animal Handling": "WIS", Insight: "WIS", Medicine: "WIS", Perception: "WIS", Survival: "WIS",
+  Deception: "CHA", Intimidation: "CHA", Performance: "CHA", Persuasion: "CHA",
 };
 
+// Weapons by the word that names them in an item ("Elven longsword" is a longsword).
+// Longer names come first so "heavy crossbow" isn't read as "crossbow".
+export const WEAPONS = {
+  "heavy crossbow": { dice: "1d10", type: "ranged" },
+  "light crossbow": { dice: "1d8", type: "ranged" },
+  greatsword:   { dice: "2d6",  type: "melee" },
+  greataxe:     { dice: "1d12", type: "melee" },
+  longsword:    { dice: "1d8",  type: "melee" },
+  battleaxe:    { dice: "1d8",  type: "melee" },
+  warhammer:    { dice: "1d8",  type: "melee" },
+  "short sword": { dice: "1d6", type: "finesse" },
+  rapier:       { dice: "1d8",  type: "finesse" },
+  scimitar:     { dice: "1d6",  type: "finesse" },
+  dagger:       { dice: "1d4",  type: "finesse" },
+  quarterstaff: { dice: "1d6",  type: "melee" },
+  mace:         { dice: "1d6",  type: "melee" },
+  spear:        { dice: "1d6",  type: "melee" },
+  handaxe:      { dice: "1d6",  type: "melee" },
+  club:         { dice: "1d4",  type: "melee" },
+  longbow:      { dice: "1d8",  type: "ranged" },
+  shortbow:     { dice: "1d6",  type: "ranged" },
+  crossbow:     { dice: "1d8",  type: "ranged" },
+  sling:        { dice: "1d4",  type: "ranged" },
+};
+const SIMPLE = ["dagger", "quarterstaff", "mace", "spear", "handaxe", "club", "light crossbow", "crossbow", "sling", "shortbow"];
+const ALL_WEAPONS = Object.keys(WEAPONS);
+
+// Spells. kind: attack (spell attack roll), save (the target resists), heal, or effect (no roll).
+export const SPELLS = {
+  "Arcane Bolt":      { cls: "Wizard", cantrip: true, kind: "attack", dice: "1d10", desc: "A dart of force at one target within 120 ft." },
+  "Spark":            { cls: "Wizard", cantrip: true, kind: "effect", desc: "Light a candle, torch or small fire, or make an object glow for an hour." },
+  "Flame Burst":      { cls: "Wizard", kind: "save", save: "DEX", dice: "3d6", half: true, desc: "Fire fills a 15-ft cone. Half damage on a successful save." },
+  "Sleep Charm":      { cls: "Wizard", kind: "save", save: "WIS", desc: "One creature within 60 ft falls asleep for a minute on a failed save, until hurt or shaken." },
+  "Warding Shield":   { cls: "Wizard", kind: "effect", ward: 5, desc: "A shimmering barrier gives +5 AC against the next attack on you." },
+  "Radiant Flame":    { cls: "Cleric", cantrip: true, kind: "save", save: "DEX", dice: "1d8", desc: "Holy light falls on one creature within 60 ft. No damage on a successful save." },
+  "Light":            { cls: "Cleric", cantrip: true, kind: "effect", desc: "An object you touch sheds bright light for an hour." },
+  "Healing Touch":    { cls: "Cleric", kind: "heal", dice: "1d8", desc: "Heal a creature you touch." },
+  "Blessing":         { cls: "Cleric", kind: "effect", desc: "Up to three allies (you included) add 1d4 to attack rolls and saving throws for a minute." },
+  "Mocking Word":     { cls: "Bard", cantrip: true, kind: "save", save: "WIS", dice: "1d4", desc: "A cutting insult laced with magic. On a failed save the target also has disadvantage on its next attack." },
+  "Minor Illusion":   { cls: "Bard", cantrip: true, kind: "effect", desc: "Create a sound or a small still image for a minute." },
+  "Healing Song":     { cls: "Bard", kind: "heal", dice: "1d6", desc: "A few notes heal a creature you can see within 60 ft." },
+  "Dissonant Chord":  { cls: "Bard", kind: "save", save: "WIS", dice: "3d6", half: true, desc: "A painful discord in one creature's mind. Half damage on a successful save." },
+  "Marked Prey":      { cls: "Ranger", kind: "effect", desc: "Mark one creature for an hour: your weapon hits on it deal an extra 1d6 damage." },
+  "Nature's Mending": { cls: "Ranger", kind: "heal", dice: "1d8", desc: "Heal a creature you touch." },
+};
+
+export const CLASSES = {
+  Fighter: { hitDie: 10, ac: 16, items: ["Longsword", "Shield", "Chain shirt", "Backpack", "Rations (5 days)", "Torch x3"], gold: 15,
+    skills: ["Athletics", "Intimidation", "Perception"], saves: ["STR", "CON"], weapons: ALL_WEAPONS,
+    features: ["Second Wind"] },
+  Rogue:   { hitDie: 8, ac: 14, items: ["Short sword", "Dagger x2", "Leather armour", "Thieves' tools", "Hooded cloak", "Rope (50 ft)"], gold: 20,
+    skills: ["Stealth", "Sleight of Hand", "Acrobatics", "Deception"], saves: ["DEX", "INT"], weapons: [...SIMPLE, "short sword", "rapier", "scimitar"],
+    features: ["Sneak Attack"] },
+  Wizard:  { hitDie: 6, ac: 11, items: ["Quarterstaff", "Spellbook", "Component pouch", "Ink and quill", "Robes", "Candles x5"], gold: 10,
+    skills: ["Arcana", "History", "Investigation"], saves: ["INT", "WIS"], weapons: ["dagger", "quarterstaff", "sling", "light crossbow", "crossbow", "club"],
+    casting: "INT", slots: "full" },
+  Cleric:  { hitDie: 8, ac: 16, items: ["Mace", "Shield", "Scale mail", "Holy symbol", "Prayer book", "Healer's kit"], gold: 12,
+    skills: ["Religion", "Medicine", "Insight"], saves: ["WIS", "CHA"], weapons: SIMPLE,
+    casting: "WIS", slots: "full" },
+  Ranger:  { hitDie: 10, ac: 14, items: ["Longbow", "Arrows x20", "Short sword", "Leather armour", "Hunting trap", "Bedroll"], gold: 12,
+    skills: ["Survival", "Perception", "Nature", "Stealth"], saves: ["STR", "DEX"], weapons: ALL_WEAPONS,
+    casting: "WIS", slots: "half" },
+  Bard:    { hitDie: 8, ac: 13, items: ["Rapier", "Lute", "Leather armour", "Fine clothes", "Letter of introduction", "Wine skin"], gold: 18,
+    skills: ["Persuasion", "Performance", "Deception", "Insight"], saves: ["DEX", "CHA"], weapons: [...SIMPLE, "short sword", "rapier", "scimitar"],
+    casting: "CHA", slots: "full" },
+};
+
+export const FEATURES = {
+  "Second Wind": { desc: "Once per short rest, regain 1d10 + your level HP." },
+  "Sneak Attack": { desc: "Once per turn, extra damage with a finesse or ranged weapon when you have advantage or an ally is next to the target." },
+};
+
+// ---------- dice ----------
 export function d(sides) {
   // crypto gives fair, unbiased rolls
   const buf = new Uint32Array(1);
@@ -21,24 +96,13 @@ export function d(sides) {
 
 export const mod = (score) => Math.floor((score - 10) / 2);
 export const fmtMod = (n) => (n >= 0 ? `+${n}` : `${n}`);
+export const profBonus = (level) => 2 + Math.floor((Math.max(1, level) - 1) / 4);
 
 export function rollAbilityScores() {
   return STATS.map(() => {
     const r = [d(6), d(6), d(6), d(6)].sort((a, b) => a - b);
     return r[1] + r[2] + r[3];
   });
-}
-
-export function makeCharacter({ name, cls, concept, scores }) {
-  const c = CLASSES[cls];
-  const stats = Object.fromEntries(STATS.map((s, i) => [s, scores[i]]));
-  const maxHp = Math.max(1, c.hitDie + mod(stats.CON));
-  const dexBonus = cls === "Rogue" || cls === "Ranger" || cls === "Bard" ? Math.min(2, mod(stats.DEX)) : 0;
-  return {
-    name, cls, concept, level: 1, stats,
-    maxHp, hp: maxHp, ac: c.ac + dexBonus,
-    gold: c.gold, inventory: [...c.items], notes: [],
-  };
 }
 
 // Parses dice notation like "1d20+3", "2d6", "d8-1", "3d6+1d4+2".
@@ -62,24 +126,103 @@ export function parseDice(notation) {
 }
 
 // Rolls dice. With advantage/disadvantage, a lone d20 is rolled twice.
-export function rollDice(notation, advantage = "none") {
+// crit doubles the number of every die rolled (not flat bonuses).
+export function rollDice(notation, advantage = "none", { crit = false } = {}) {
   const terms = parseDice(notation);
   if (!terms) return null;
   const dice = [];
-  let total = 0, dropped = null;
+  let total = 0, dropped = null, natural = null;
   for (const t of terms) {
     if (t.flat !== undefined) { total += t.sign * t.flat; continue; }
-    if (t.sides === 20 && t.count === 1 && advantage !== "none") {
+    if (t.sides === 20 && t.count === 1 && advantage !== "none" && advantage) {
       const a = d(20), b = d(20);
       const keep = advantage === "advantage" ? Math.max(a, b) : Math.min(a, b);
       dropped = keep === a ? b : a;
-      dice.push(keep);
+      dice.push(keep); natural ??= keep;
       total += t.sign * keep;
       continue;
     }
-    for (let i = 0; i < t.count; i++) { const r = d(t.sides); dice.push(r); total += t.sign * r; }
+    for (let i = 0; i < t.count * (crit ? 2 : 1); i++) {
+      const r = d(t.sides); dice.push(r); total += t.sign * r;
+      if (t.sides === 20 && t.count === 1) natural ??= r;
+    }
   }
-  return { notation: String(notation), dice, dropped, total };
+  return { notation: String(notation), dice, dropped, total, natural };
+}
+
+// ---------- characters ----------
+export function slotsMax(ch) {
+  const kind = CLASSES[ch.cls]?.slots;
+  if (kind === "full") return Math.min(ch.level + 1, 9);
+  if (kind === "half") return Math.ceil(ch.level / 2);
+  return 0;
+}
+
+const classSpells = (cls) => Object.keys(SPELLS).filter((s) => SPELLS[s].cls === cls);
+
+// Fills in anything a character saved by an older version of the game is missing.
+export function ensureCharacter(ch) {
+  const c = CLASSES[ch.cls] ?? CLASSES.Fighter;
+  ch.skills ??= [...c.skills];
+  ch.saves ??= [...c.saves];
+  ch.spells ??= classSpells(ch.cls);
+  ch.features ??= [...(c.features ?? [])];
+  ch.slotsUsed ??= 0;
+  ch.featuresUsed ??= {};
+  ch.ward ??= 0;
+  ch.notes ??= [];
+  return ch;
+}
+
+export function makeCharacter({ name, cls, concept, scores }) {
+  const c = CLASSES[cls];
+  const stats = Object.fromEntries(STATS.map((s, i) => [s, scores[i]]));
+  const maxHp = Math.max(1, c.hitDie + mod(stats.CON));
+  const dexBonus = cls === "Rogue" || cls === "Ranger" || cls === "Bard" ? Math.min(2, mod(stats.DEX)) : 0;
+  return ensureCharacter({
+    name, cls, concept, level: 1, stats,
+    maxHp, hp: maxHp, ac: c.ac + dexBonus,
+    gold: c.gold, inventory: [...c.items], notes: [],
+  });
+}
+
+// Finds the weapon an item is ("Dagger x2" → dagger). Unknown items are improvised weapons.
+export function weaponFor(item) {
+  const lower = String(item).toLowerCase();
+  const key = Object.keys(WEAPONS).find((k) => lower.includes(k));
+  return key ? { key, ...WEAPONS[key] } : { key: null, dice: "1d4", type: "melee", improvised: true };
+}
+
+export function attackStats(ch, item) {
+  const w = weaponFor(item);
+  const ability = w.type === "ranged" ? "DEX" : w.type === "finesse" ? (mod(ch.stats.DEX) > mod(ch.stats.STR) ? "DEX" : "STR") : "STR";
+  const proficient = !!w.key && (CLASSES[ch.cls]?.weapons ?? []).includes(w.key);
+  const abil = mod(ch.stats[ability]);
+  const prof = proficient ? profBonus(ch.level) : 0;
+  return { ...w, ability, abil, prof, toHit: abil + prof, damage: `${w.dice}${abil ? fmtMod(abil) : ""}` };
+}
+
+export const sneakDice = (ch) => `${Math.ceil(ch.level / 2)}d6`;
+export const castMod = (ch) => (CLASSES[ch.cls]?.casting ? mod(ch.stats[CLASSES[ch.cls].casting]) : 0);
+export const spellDc = (ch) => 8 + profBonus(ch.level) + castMod(ch);
+export const spellAttack = (ch) => profBonus(ch.level) + castMod(ch);
+
+// Cantrips grow stronger at levels 5 and 11.
+export function spellDice(ch, spell) {
+  const s = SPELLS[spell];
+  if (!s.dice || !s.cantrip) return s.dice;
+  const mult = ch.level >= 11 ? 3 : ch.level >= 5 ? 2 : 1;
+  const [n, sides] = s.dice.split("d");
+  return `${Number(n) * mult}d${sides}`;
+}
+
+export function weaponsCarried(ch) {
+  const items = ch.inventory.filter((i) => weaponFor(i).key);
+  return items.length ? items : ["Unarmed strike"];
+}
+
+export function skillBonus(ch, skill) {
+  return mod(ch.stats[SKILLS[skill]]) + (ch.skills.includes(skill) ? profBonus(ch.level) : 0);
 }
 
 // Applies an update_character tool call to the sheet; returns a list of plain-text changes.
@@ -105,21 +248,44 @@ export function applyUpdate(ch, u) {
   }
   if (u.note) { ch.notes.push(String(u.note).slice(0, 200)); changes.push(`Noted: ${u.note}`); }
   if (Number.isInteger(u.level_up) && u.level_up > 0) {
-    for (let i = 0; i < u.level_up; i++) {
+    for (let i = 0; i < Math.min(u.level_up, 5); i++) {
       const gain = Math.max(1, d(CLASSES[ch.cls].hitDie) + mod(ch.stats.CON));
       ch.level += 1; ch.maxHp += gain; ch.hp += gain;
       changes.push(`Level ${ch.level}! Max HP +${gain}`);
     }
   }
+  if (u.rest === "short") {
+    const before = ch.hp;
+    const heal = Math.max(1, d(CLASSES[ch.cls].hitDie) + mod(ch.stats.CON));
+    ch.hp = Math.min(ch.maxHp, ch.hp + heal);
+    ch.featuresUsed = {};
+    changes.push(`Short rest: HP ${before} → ${ch.hp}${ch.features.includes("Second Wind") ? ", Second Wind ready" : ""}`);
+  } else if (u.rest === "long") {
+    ch.hp = ch.maxHp; ch.slotsUsed = 0; ch.featuresUsed = {}; ch.ward = 0;
+    changes.push(`Long rest: HP ${ch.hp}/${ch.maxHp}${slotsMax(ch) ? `, ${slotsMax(ch)} spell slots restored` : ""}`);
+  }
   return changes;
 }
 
+// The character sheet as the Game Master reads it.
 export function sheetText(ch) {
+  ensureCharacter(ch);
+  const p = profBonus(ch.level);
   const stats = STATS.map((s) => `${s} ${ch.stats[s]} (${fmtMod(mod(ch.stats[s]))})`).join(", ");
+  const attacks = weaponsCarried(ch).map((w) => {
+    const a = attackStats(ch, w);
+    return `${w}: ${fmtMod(a.toHit)} to hit, ${a.damage} damage${a.prof ? "" : " (not proficient)"}`;
+  }).join("; ");
+  const spells = ch.spells.map((s) => `${s}${SPELLS[s].cantrip ? " (cantrip)" : ""}`).join(", ");
+  const features = ch.features.map((f) => f === "Sneak Attack" ? `Sneak Attack (${sneakDice(ch)})` : `${f}${ch.featuresUsed[f] ? " (used)" : ""}`).join(", ");
   return [
     `${ch.name}, level ${ch.level} ${ch.cls}${ch.concept ? ` (${ch.concept})` : ""}`,
-    `HP ${ch.hp}/${ch.maxHp}, AC ${ch.ac}, gold ${ch.gold}`,
+    `HP ${ch.hp}/${ch.maxHp}, AC ${ch.ac}${ch.ward ? ` (+${ch.ward} ward against the next attack)` : ""}, gold ${ch.gold}, proficiency bonus ${fmtMod(p)}`,
     `Abilities: ${stats}`,
+    `Trained skills: ${ch.skills.map((s) => `${s} ${fmtMod(skillBonus(ch, s))}`).join(", ")}. Trained saving throws: ${ch.saves.join(", ")}`,
+    `Attacks: ${attacks}`,
+    ch.spells.length ? `Spells (${STAT_NAMES[CLASSES[ch.cls].casting]}, save DC ${spellDc(ch)}, spell attack ${fmtMod(spellAttack(ch))}): ${spells}. Spell slots left: ${slotsMax(ch) - ch.slotsUsed}/${slotsMax(ch)}` : "",
+    features ? `Features: ${features}` : "",
     `Inventory: ${ch.inventory.join(", ") || "nothing"}`,
     ch.notes.length ? `Notes: ${ch.notes.join("; ")}` : "",
   ].filter(Boolean).join("\n");

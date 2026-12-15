@@ -1,5 +1,5 @@
-import { CLASSES, rollAbilityScores, makeCharacter } from "./rules.js";
-import { esc, paragraphs, entryHtml, sheetHtml, statsHtml } from "./ui.js";
+import { CLASSES, rollAbilityScores, makeCharacter, ensureCharacter } from "./rules.js";
+import { classInfoHtml, esc, paragraphs, entryHtml, sheetHtml, statsHtml } from "./ui.js";
 import { MODELS, DEFAULT_MODEL, playTurn } from "./gm.js";
 import { listCampaigns, getCampaign, saveCampaign, deleteCampaign, loadSettings, saveSettings } from "./storage.js";
 
@@ -87,12 +87,14 @@ $("#import-file").addEventListener("change", async (e) => {
 
 // ---------- new campaign ----------
 $("#cls-select").innerHTML = Object.keys(CLASSES).map((c) => `<option>${c}</option>`).join("");
+const showClassInfo = () => { $("#class-info").innerHTML = classInfoHtml($("#cls-select").value); };
+$("#cls-select").addEventListener("change", showClassInfo);
 
 function renderNewStats() {
   $("#stats-grid").innerHTML = statsHtml(newScores);
 }
 $("#btn-reroll").addEventListener("click", () => { newScores = rollAbilityScores(); renderNewStats(); });
-$("#btn-new").addEventListener("click", () => { $("#new-form").reset(); newScores = rollAbilityScores(); renderNewStats(); show("new"); });
+$("#btn-new").addEventListener("click", () => { $("#new-form").reset(); newScores = rollAbilityScores(); renderNewStats(); showClassInfo(); show("new"); });
 $("#btn-cancel-new").addEventListener("click", renderHome);
 
 $("#new-form").addEventListener("submit", async (e) => {
@@ -116,6 +118,7 @@ $("#new-form").addEventListener("submit", async (e) => {
 // ---------- playing ----------
 function openCampaign(c) {
   campaign = c;
+  ensureCharacter(c.character);
   renderLog();
   renderSheet(c.character);
   show("play");

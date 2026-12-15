@@ -1,7 +1,11 @@
 // The Game Master: talks to Claude through the official Anthropic SDK.
 import Anthropic from "./vendor/anthropic-sdk.js";
-import { rollDice, applyUpdate, sheetText } from "./rules.js";
-import { TOOLS, systemPrompt, validRoll, validUpdate } from "./prompt.js";
+import { sheetText, ensureCharacter } from "./rules.js";
+import { TOOLS, systemPrompt } from "./prompt.js";
+import { executeTool } from "./engine.js";
+
+// Tool inputs stream as they're written; engine.js validates every input before acting on it.
+const API_TOOLS = TOOLS.map((t) => ({ ...t, eager_input_streaming: true }));
 
 export const MODELS = {
   "claude-opus-5-5":   { label: "Claude Opus 5.5: best storytelling ($4 / $20 per million tokens)", input: 4,   output: 20,  cacheRead: 0.20, cacheWrite: 5 },
@@ -32,7 +36,7 @@ export class TurnError extends Error {
 export async function playTurn({ campaign, settings, playerText, signal, ui }) {
   const client = new Anthropic({ apiKey: settings.apiKey, dangerouslyAllowBrowser: true, maxRetries: 2 });
   const model = settings.model in MODELS ? settings.model : DEFAULT_MODEL;
-  const character = structuredClone(campaign.character);
+  const character = ensureCharacter(structuredClone(campaign.character));
   const messages = [...campaign.messages];
   const events = []; // what to show in the story log: {kind, ...}
   let cost = 0;
@@ -52,7 +56,7 @@ export async function playTurn({ campaign, settings, playerText, signal, ui }) {
       model,
       max_tokens: 16000,
       system: systemPrompt(campaign.setup),
-      tools: TOOLS,
+      tools: API_TOOLS,
       messages,
       output_config: { effort: settings.effort || "medium" },
       cache_control: { type: "ephemeral" }, // re-sending the whole story is ~10x cheaper when cached
@@ -97,24 +101,13 @@ export async function playTurn({ campaign, settings, playerText, signal, ui }) {
 
     const results = [];
     for (const tool of toolUses) {
-      if (tool.name === "roll_dice" && validRoll(tool.input)) {
-        const r = rollDice(tool.input.notation, tool.input.advantage ?? "none");
-        if (!r) {
-          results.push({ type: "tool_result", tool_use_id: tool.id, is_error: true, content: `Invalid dice notation: ${tool.input.notation}` });
-          continue;
-        }
-        const dc = tool.input.dc;
-        const outcome = dc === undefined ? undefined : r.total >= dc ? "success" : "failure";
-        const ev = { kind: "roll", reason: tool.input.reason, ...r, dc, outcome, advantage: tool.input.advantage };
-        events.push(ev); ui.event(ev);
-        results.push({ type: "tool_result", tool_use_id: tool.id, content: JSON.stringify({ total: r.total, dice: r.dice, dc, outcome }) });
-      } else if (tool.name === "update_character" && validUpdate(tool.input)) {
-        const changes = applyUpdate(character, tool.input);
-        if (changes.length) { const ev = { kind: "change", changes }; events.push(ev); ui.event(ev); }
+      try {
+        const { result, events: evs } = executeTool(tool.name, tool.input, character);
+        for (const ev of evs) { events.push(ev); ui.event(ev); }
         ui.sheet(character);
-        results.push({ type: "tool_result", tool_use_id: tool.id, content: `Updated. Sheet now:\n${sheetText(character)}` });
-      } else {
-        results.push({ type: "tool_result", tool_use_id: tool.id, is_error: true, content: "Unknown tool or invalid input. Check the tool's parameters and try again." });
+        results.push({ type: "tool_result", tool_use_id: tool.id, content: typeof result === "string" ? result : JSON.stringify(result) });
+      } catch (err) {
+        results.push({ type: "tool_result", tool_use_id: tool.id, is_error: true, content: String(err?.message ?? err) });
       }
     }
     messages.push({ role: "user", content: results });

@@ -51,6 +51,28 @@ makes the repeated part about ten times cheaper. Rough guide for a 100-turn
 evening: around $1–3 on Claude Opus 5.5, less on Sonnet 5.5, pennies on Haiku 5.5.
 You can switch model and thinking effort in Settings at any time.
 
+## How the rules work
+
+The AI only names actions; the app does the maths, so it can't fudge them.
+
+- **Checks and saving throws:** a d20 plus the relevant ability modifier, plus your
+  proficiency bonus (+2, rising with level) if your class is trained in that skill or save.
+- **Attacks:** a d20 plus Strength (heavy weapons), Dexterity (bows) or whichever is
+  better (finesse weapons such as daggers and rapiers), plus proficiency if your class
+  is trained with the weapon, against the target's armour class. A natural 20 is a
+  critical hit and doubles the damage dice. Enemy attacks are rolled against your AC
+  and the damage comes off your hit points automatically.
+- **Spells:** Wizards (Intelligence), Clerics and Rangers (Wisdom) and Bards (Charisma)
+  each know a few spells. Cantrips are unlimited; other spells use spell slots, which
+  come back after a long rest. Spells can't be cast if they aren't on your sheet.
+- **Features:** Fighters have Second Wind (heal once per short rest); Rogues have
+  Sneak Attack (extra damage with finesse or ranged weapons).
+- **Rests:** a short rest restores some hit points and Second Wind; a long rest restores
+  everything.
+
+The rules are original but follow familiar tabletop conventions. To change them, edit
+`rules.js` (the numbers and spell lists) or `engine.js` (how actions are resolved).
+
 ## How it works
 
 | File | What it does |
@@ -61,7 +83,8 @@ You can switch model and thinking effort in Settings at any time.
 | `claude.html`, `claude-app.js` | The Claude-page version: asks Claude through your Claude account, saves to the page's database |
 | `prompt.js` | Shared: the Game Master's instructions and the dice and character-sheet tools |
 | `ui.js` | Shared: how the story, dice rolls and character sheet are drawn |
-| `rules.js` | Classes, ability scores, fair dice (using the browser's cryptographic random numbers) |
+| `rules.js` | The rules: classes, skills, weapons, spells, features, fair dice (using the browser's cryptographic random numbers) |
+| `engine.js` | Carries out the Game Master's actions: attacks, enemy attacks, checks, spells, rests |
 | `storage.js` | Saves campaigns in the browser (IndexedDB) |
 | `vendor/anthropic-sdk.js` | The official Anthropic JavaScript SDK, bundled into one file |
 

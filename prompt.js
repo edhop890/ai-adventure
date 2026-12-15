@@ -1,31 +1,94 @@
 // The Game Master's instructions and tools, shared by both versions of the game.
+// The tools are carried out by engine.js.
 
+const ADV = { type: "string", enum: ["none", "advantage", "disadvantage"], description: "Advantage: roll the d20 twice and keep the higher (e.g. the target is unaware). Disadvantage: keep the lower (e.g. darkness, restrained)." };
+
+// Ordered by importance: if a device allows fewer tools, the last ones are left out.
 export const TOOLS = [
   {
-    name: "roll_dice",
+    name: "attack",
     description:
-      "Roll dice for the player character or for anyone else in the scene. Use this whenever the outcome of an action is uncertain " +
-      "(attacks, damage, skill checks, saving throws, enemy attacks). The app rolls fair dice and returns the result; never invent a roll yourself. " +
-      "For a check, give the character's modifier in the notation (e.g. \"1d20+3\") and the difficulty class in dc.",
-    eager_input_streaming: true,
+      "The player character attacks with a weapon they carry. Name the weapon and the target, and give the target's armour class. " +
+      "The app works out the attack bonus (Strength or Dexterity, proficiency), rolls to hit, handles critical hits and rolls the damage. " +
+      "Use it for every weapon attack by the player; never roll these yourself. Subtract the damage from the enemy's hit points yourself.",
     input_schema: {
       type: "object",
       properties: {
-        notation: { type: "string", description: "Dice notation such as 1d20+3, 2d6, 1d8-1 or 3d6+1d4+2." },
-        reason: { type: "string", description: "Short label shown to the player, e.g. 'Aldric climbs the wall (Athletics)'." },
-        dc: { type: "integer", description: "Optional difficulty class or target armour class to beat (meet or beat succeeds)." },
-        advantage: { type: "string", enum: ["none", "advantage", "disadvantage"], description: "Roll a d20 twice and keep the higher or lower." },
+        weapon: { type: "string", description: "A weapon from the character's inventory, e.g. \"Longsword\", or \"Unarmed strike\"." },
+        target: { type: "string", description: "Who is attacked, e.g. \"the bandit captain\"." },
+        target_ac: { type: "integer", description: "The target's armour class." },
+        advantage: ADV,
+        sneak_attack: { type: "boolean", description: "Rogues only: true when they have advantage, or an ally is next to the target. Once per turn." },
+        extra_damage: { type: "string", description: "Extra damage dice from an effect, e.g. \"1d6\" for Marked Prey." },
+        bonus_dice: { type: "string", description: "A bonus die added to the attack roll from an effect, e.g. \"1d4\" from Blessing." },
       },
-      required: ["notation", "reason"],
+      required: ["weapon", "target", "target_ac"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "enemy_attack",
+    description:
+      "An enemy attacks the player character. Give the enemy's attack bonus and damage dice; the app rolls against the character's armour class " +
+      "(including any Warding Shield) and subtracts the damage from their hit points automatically. Call it once per enemy attack.",
+    input_schema: {
+      type: "object",
+      properties: {
+        attacker: { type: "string", description: "e.g. \"Goblin archer\"" },
+        attack_bonus: { type: "integer", description: "The enemy's bonus to hit." },
+        damage: { type: "string", description: "Damage dice, e.g. \"1d6+2\"." },
+        advantage: ADV,
+        reason: { type: "string", description: "Optional short note, e.g. \"shortbow from the rooftop\"." },
+      },
+      required: ["attacker", "attack_bonus", "damage"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "check",
+    description:
+      "The player character makes a skill check, an ability check or a saving throw. Name the skill (e.g. Stealth, Persuasion, Athletics) " +
+      "or the ability (STR, DEX, CON, INT, WIS, CHA), and give the difficulty class. The app adds the right ability modifier and the character's " +
+      "training, and rolls. Use it whenever the character tries something uncertain, or must resist something (a poison, a spell, a fall).",
+    input_schema: {
+      type: "object",
+      properties: {
+        kind: { type: "string", enum: ["skill", "ability", "save"] },
+        name: { type: "string", description: "A skill name, or STR/DEX/CON/INT/WIS/CHA for ability checks and saves." },
+        dc: { type: "integer", description: "Difficulty: 10 easy, 13 moderate, 15 hard, 18 very hard, 20+ nearly impossible." },
+        advantage: ADV,
+        bonus_dice: { type: "string", description: "A bonus die from an effect, e.g. \"1d4\" from Blessing." },
+        reason: { type: "string", description: "Short label shown to the player, e.g. \"Sneak past the sleeping guard\"." },
+      },
+      required: ["kind", "name", "dc"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "use_ability",
+    description:
+      "The player character casts one of their spells or uses a class feature (e.g. Second Wind). The app checks they know it, spends a spell slot " +
+      "(cantrips are free), rolls the spell attack, the target's saving throw, the damage or the healing, and updates the sheet. " +
+      "If it refuses (no slots left, unknown spell), tell the player the spell fails or can't be cast.",
+    input_schema: {
+      type: "object",
+      properties: {
+        name: { type: "string", description: "The spell or feature exactly as on the sheet." },
+        target: { type: "string", description: "Who it affects. Leave out, or use the character's name, to target themselves." },
+        target_ac: { type: "integer", description: "For spell attacks (e.g. Arcane Bolt): the target's armour class." },
+        target_save_bonus: { type: "integer", description: "For spells the target resists: the target's bonus to that saving throw (0 for most ordinary creatures)." },
+        advantage: ADV,
+      },
+      required: ["name"],
       additionalProperties: false,
     },
   },
   {
     name: "update_character",
     description:
-      "Change the player character's sheet. Use it every time the character takes damage or heals, gains or spends gold, " +
-      "gains or loses an item, levels up, or learns something worth noting (a quest, a name, a promise). The sheet is the source of truth.",
-    eager_input_streaming: true,
+      "Change the player character's sheet for anything the other tools don't: damage from traps or falls, healing from potions, gold, items gained or lost, " +
+      "levelling up after major milestones, notes worth keeping (a quest, a name, a promise), and rests (short: an hour; long: a night's sleep, at most once a day). " +
+      "Rests restore hit points, spell slots and features.",
     input_schema: {
       type: "object",
       properties: {
@@ -34,47 +97,54 @@ export const TOOLS = [
         add_items: { type: "array", items: { type: "string" } },
         remove_items: { type: "array", items: { type: "string" }, description: "Exact item names from the sheet." },
         note: { type: "string", description: "A short note to keep on the sheet, e.g. 'Owes the miller a favour'." },
-        level_up: { type: "integer", description: "Number of levels gained (normally 1). Award after major milestones." },
+        level_up: { type: "integer", description: "Number of levels gained (normally 1)." },
+        rest: { type: "string", enum: ["short", "long"] },
       },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "roll_dice",
+    description:
+      "Roll any other dice: damage dealt to someone other than the player character by a non-player, random events, an ally's attack, how many wolves appear. " +
+      "Don't use it for the player's attacks, checks, saves or spells (use the other tools), or for enemies attacking the player (use enemy_attack).",
+    input_schema: {
+      type: "object",
+      properties: {
+        notation: { type: "string", description: "Dice notation such as 1d20+3, 2d6 or 3d6+1d4+2." },
+        reason: { type: "string", description: "Short label shown to the player." },
+        dc: { type: "integer", description: "Optional number to meet or beat." },
+        advantage: ADV,
+      },
+      required: ["notation", "reason"],
       additionalProperties: false,
     },
   },
 ];
 
 export function systemPrompt(setup) {
-  const dice = setup.style === "dnd"
-    ? "This is a classic tabletop-style game. Call for dice rolls whenever an outcome is uncertain or dangerous, using roll_dice with a fair difficulty class (10 easy, 15 moderate, 20 hard). Combat is turn-based: describe enemies, roll their attacks against the character's AC, and apply damage with update_character."
-    : "This is a story-first game. Focus on character, atmosphere, dialogue and choices. Use roll_dice only at genuinely dramatic, uncertain moments, perhaps once every few scenes.";
+  const style = setup.style === "dnd"
+    ? "This is a classic tabletop-style game. Call for checks whenever an outcome is uncertain or dangerous, and run combat turn by turn: the player acts, then each enemy acts."
+    : "This is a story-first game. Focus on character, atmosphere, dialogue and choices. Call for checks only at genuinely dramatic, uncertain moments, perhaps once every few scenes, and keep fights short.";
   return `You are the Game Master of a solo role-playing adventure. One player controls one character; you control the world and everyone else in it.
 
 SETTING: ${setup.world}
 ${setup.extra ? `THE PLAYER ALSO ASKED FOR: ${setup.extra}\n` : ""}
-STYLE: ${dice}
+STYLE: ${style}
 
 HOW TO RUN THE GAME
 - Write in the second person and present tense ("You push open the door..."). Usually two to four short paragraphs, then stop at a moment where the player must decide. Do not list numbered options unless the player asks.
 - Never decide what the player character says, feels or does beyond what the player wrote. Describe the world's reaction to their action.
 - Be a fair referee, not a flatterer. Actions can fail, enemies fight intelligently, choices have consequences, and the character can be hurt or die. Don't rescue the player from bad decisions; do reward clever ones.
-- Never make up dice results: always use roll_dice. After a roll, narrate the outcome honestly, success or failure.
-- Keep the character sheet accurate with update_character whenever HP, gold, items or level change. The player's latest message begins with the current sheet in <character_sheet> tags; treat it as the truth.
 - Keep people, places and facts consistent. Give non-player characters their own names, goals and voices.
-- If the character reaches 0 HP, they are dying or dead: narrate it seriously, and let the player decide whether to continue with a new character.
+- If the character reaches 0 HP, they are unconscious and dying: narrate it seriously. Unless an ally or a lucky turn saves them, the adventure may end; let the player decide whether to continue with a new character.
 - Content: write like a good adventure novel for a general audience. Peril, battles and dark themes are fine; keep violence free of gratuitous gore, and include no sexual content. If the player steers somewhere you won't go, redirect within the story.
-- Messages in square brackets [like this] are the player speaking to you out of character; answer them briefly out of character, then return to the story.`;
-}
+- Messages in square brackets [like this] are the player speaking to you out of character; answer them briefly out of character, then return to the story.
 
-export function validRoll(input) {
-  return input && typeof input.notation === "string" && typeof input.reason === "string"
-    && (input.dc === undefined || Number.isInteger(input.dc))
-    && (input.advantage === undefined || ["none", "advantage", "disadvantage"].includes(input.advantage));
+RULES AND TOOLS
+- The app runs the rules; you never invent a roll or a bonus. Use attack for the player's weapon attacks, use_ability for their spells and features, check for their skill checks, ability checks and saving throws, and enemy_attack when an enemy attacks them. You only name the action and set the numbers that belong to the world: the target's armour class, the difficulty, the enemy's bonus and damage.
+- The player's latest message begins with their current sheet in <character_sheet> tags; treat it as the truth. It lists their trained skills, attacks, spells and spell slots left. The character can only cast spells on their sheet, and only while they have slots (cantrips are unlimited). If the player tries something beyond their abilities, it doesn't work.
+- Stats matter: strong characters hit hard with heavy weapons, nimble ones with finesse weapons and bows, clever wizards with spells. Describe results to match the numbers.
+- Enemies: decide each one's stats when they appear and keep them consistent; track their hit points yourself and say how hurt they look rather than giving numbers. Guide: weak (a wolf, a thug): AC 12, 7 HP, +3 to hit, 1d6+1 damage, save bonus +0. Average soldier: AC 14, 15 HP, +4, 1d8+2, saves +1. Tough (an ogre, a veteran): AC 15, 35 HP, +5, 2d6+3, saves +3. A boss: AC 16, 60 HP, +6, 2d8+4, saves +4, two attacks a turn. Match the danger to the character's level: early fights should be survivable with sense.
+- After each tool result, narrate what happened honestly, hit or miss, success or failure.`;
 }
-
-export function validUpdate(input) {
-  if (!input || typeof input !== "object") return false;
-  const intOk = (v) => v === undefined || Number.isInteger(v);
-  const listOk = (v) => v === undefined || (Array.isArray(v) && v.every((x) => typeof x === "string"));
-  return intOk(input.hp_change) && intOk(input.gold_change) && intOk(input.level_up)
-    && listOk(input.add_items) && listOk(input.remove_items)
-    && (input.note === undefined || typeof input.note === "string");
-}
-

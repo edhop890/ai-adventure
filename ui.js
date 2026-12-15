@@ -1,5 +1,10 @@
 // Display helpers shared by the API-key version (app.js) and the Claude page (claude-app.js).
-import { STATS, mod, fmtMod } from "./rules.js";
+import {
+  STATS, mod, fmtMod, profBonus, SKILLS, SPELLS, FEATURES, CLASSES, STAT_NAMES,
+  attackStats, weaponsCarried, skillBonus, slotsMax, spellDc, spellAttack, sneakDice, ensureCharacter,
+} from "./rules.js";
+
+const OUTCOME = { success: "Success", failure: "Failure", hit: "Hit", miss: "Miss", saved: "Saved", failed: "Failed" };
 
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -17,9 +22,12 @@ export function entryHtml(ev) {
     case "gm": return `<div class="entry gm">${paragraphs(ev.text)}</div>`;
     case "roll": {
       const adv = ev.advantage && ev.advantage !== "none" ? ` with ${esc(ev.advantage)} (dropped ${ev.dropped})` : "";
-      const vs = ev.dc !== undefined && ev.dc !== null ? ` vs ${ev.dc}: <strong>${ev.outcome === "success" ? "Success" : "Failure"}</strong>` : "";
+      const vs = ev.dc !== undefined && ev.dc !== null
+        ? ` vs ${esc(ev.dcLabel ?? "DC")} ${ev.dc}: <strong>${OUTCOME[ev.outcome] ?? esc(ev.outcome)}</strong>` : "";
+      const dmg = ev.damage
+        ? `<div>Damage: ${esc(ev.damage.notation)} → [${ev.damage.dice.join(", ")}] = <span class="total">${ev.damage.total}</span>${ev.damage.label ? ` <small>(${esc(ev.damage.label)})</small>` : ""}</div>` : "";
       return `<div class="entry roll">🎲 ${esc(ev.reason)}: ${esc(ev.notation)}${adv} → [${ev.dice.join(", ")}]
-        = <span class="total">${ev.total}</span>${vs}</div>`;
+        = <span class="total">${ev.total}</span>${vs}${ev.detail ? `<div class="why">${esc(ev.detail)}</div>` : ""}${dmg}</div>`;
     }
     case "change": return `<div class="entry change">📜 ${ev.changes.map(esc).join(" · ")}</div>`;
     case "notice": return `<div class="entry notice">${esc(ev.text)}</div>`;
@@ -28,14 +36,37 @@ export function entryHtml(ev) {
 }
 
 export function sheetHtml(ch) {
+  ensureCharacter(ch);
   const pct = Math.round((100 * ch.hp) / ch.maxHp);
+  const prof = profBonus(ch.level);
+  const slots = slotsMax(ch);
+  const casting = CLASSES[ch.cls]?.casting;
+  const attacks = weaponsCarried(ch).map((w) => {
+    const a = attackStats(ch, w);
+    return `<li>${esc(w)} <span class="num">${fmtMod(a.toHit)}</span> · ${esc(a.damage)}${a.prof ? "" : " <small>(untrained)</small>"}</li>`;
+  }).join("");
+  const skills = Object.keys(SKILLS).map((s) => {
+    const trained = ch.skills.includes(s);
+    return `<li class="${trained ? "trained" : ""}" title="${STAT_NAMES[SKILLS[s]]}${trained ? ", trained" : ""}">${trained ? "●" : "○"} ${esc(s)} <span class="num">${fmtMod(skillBonus(ch, s))}</span></li>`;
+  }).join("");
+  const spells = ch.spells.map((s) => `<li title="${esc(SPELLS[s]?.desc ?? "")}">${esc(s)}${SPELLS[s]?.cantrip ? " <small>(cantrip)</small>" : ""}<div class="desc">${esc(SPELLS[s]?.desc ?? "")}</div></li>`).join("");
+  const features = ch.features.map((f) => `<li title="${esc(FEATURES[f]?.desc ?? "")}">${esc(f === "Sneak Attack" ? `Sneak Attack (${sneakDice(ch)})` : f)}${ch.featuresUsed?.[f] ? " <small>(used)</small>" : ""}<div class="desc">${esc(FEATURES[f]?.desc ?? "")}</div></li>`).join("");
   return `
     <h3>${esc(ch.name)}</h3>
     <div class="sub">Level ${ch.level} ${esc(ch.cls)}${ch.concept ? ` · ${esc(ch.concept)}` : ""}</div>
-    <div>HP <strong>${ch.hp}</strong> / ${ch.maxHp} · AC <strong>${ch.ac}</strong> · Gold <strong>${ch.gold}</strong></div>
+    <div>HP <strong>${ch.hp}</strong> / ${ch.maxHp} · AC <strong>${ch.ac}</strong>${ch.ward ? ` <small>(+${ch.ward} ward)</small>` : ""} · Gold <strong>${ch.gold}</strong></div>
     <div class="hp"><div style="width:${pct}%"></div></div>
     <div class="stats-grid">${STATS.map((s) =>
-      `<div class="stat"><small>${s}</small><b>${ch.stats[s]}</b><small>${fmtMod(mod(ch.stats[s]))}</small></div>`).join("")}</div>
+      `<div class="stat${ch.saves.includes(s) ? " save" : ""}" title="${STAT_NAMES[s]}${ch.saves.includes(s) ? ": trained saving throw" : ""}"><small>${s}</small><b>${ch.stats[s]}</b><small>${fmtMod(mod(ch.stats[s]))}</small></div>`).join("")}</div>
+    <div class="small">Proficiency bonus ${fmtMod(prof)} · Trained saves: ${ch.saves.join(", ")}</div>
+    <h4>Attacks <small>(to hit · damage)</small></h4>
+    <ul class="plain">${attacks}</ul>
+    ${casting ? `<h4>Spells <small>(save DC ${spellDc(ch)} · attack ${fmtMod(spellAttack(ch))})</small></h4>
+      <div class="slots" title="Spell slots: they come back after a long rest">${Array.from({ length: slots }, (_, i) => `<span class="${i < slots - ch.slotsUsed ? "full" : ""}"></span>`).join("")}
+        <small>${slots - ch.slotsUsed}/${slots} slots</small></div>
+      <ul class="plain spells">${spells}</ul>` : ""}
+    ${features ? `<h4>Features</h4><ul class="plain spells">${features}</ul>` : ""}
+    <details><summary>Skills</summary><ul class="plain skills">${skills}</ul></details>
     <h4>Inventory</h4>
     <ul>${ch.inventory.map((i) => `<li>${esc(i)}</li>`).join("") || "<li>Nothing</li>"}</ul>
     ${ch.notes.length ? `<h4>Notes</h4><ul>${ch.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}`;
@@ -44,4 +75,16 @@ export function sheetHtml(ch) {
 export function statsHtml(scores) {
   return STATS.map((s, i) =>
     `<div class="stat"><small>${s}</small><b>${scores[i]}</b><small>${fmtMod(mod(scores[i]))}</small></div>`).join("");
+}
+
+// A short summary of a class for the new-adventure form.
+export function classInfoHtml(cls) {
+  const c = CLASSES[cls];
+  const spells = Object.keys(SPELLS).filter((s) => SPELLS[s].cls === cls);
+  return [
+    `Trained in ${c.skills.join(", ")}.`,
+    spells.length ? `Spells (using ${STAT_NAMES[c.casting]}): ${spells.join(", ")}.` : "",
+    c.features?.length ? `Feature: ${c.features.join(", ")}.` : "",
+    `Starts with ${c.items.slice(0, 3).join(", ")} and more.`,
+  ].filter(Boolean).map(esc).join(" ");
 }

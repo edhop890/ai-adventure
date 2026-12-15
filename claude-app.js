@@ -1,15 +1,16 @@
 // AI Adventure, the version that runs as a page inside Claude.
 // Claude answers through the player's own Claude account (the "sample" capability),
 // and campaigns are saved in the page's private database (the "db" capability).
-import { CLASSES, rollAbilityScores, makeCharacter, rollDice, applyUpdate, sheetText } from "./rules.js";
-import { TOOLS, systemPrompt, validRoll, validUpdate } from "./prompt.js";
-import { esc, entryHtml, sheetHtml, statsHtml } from "./ui.js";
+import { CLASSES, rollAbilityScores, makeCharacter, sheetText, ensureCharacter } from "./rules.js";
+import { TOOLS, systemPrompt } from "./prompt.js";
+import { executeTool } from "./engine.js";
+import { classInfoHtml, esc, entryHtml, sheetHtml, statsHtml } from "./ui.js";
 
 const $ = (sel) => document.querySelector(sel);
 const OPENING = "Begin the adventure: introduce my character's situation and set the opening scene.";
 const HISTORY_BUDGET = 200_000; // bytes of past story sent each turn (the limit is 256 KiB)
 
-let sample = null, toolsOk = false;
+let sample = null, toolsOk = false, maxTools = TOOLS.length;
 let store = null;          // where campaigns are saved
 let campaign = null;       // {id, title, created, updated, setup, character, turns: [...]}
 let busy = false, abort = null;
@@ -71,7 +72,9 @@ async function start() {
     $("#btn-new").disabled = true;
     return;
   }
-  toolsOk = !!(await sample.limits().catch(() => null))?.tools;
+  const limits = await sample.limits().catch(() => null);
+  toolsOk = !!limits?.tools;
+  maxTools = Math.min(TOOLS.length, limits?.tools?.maxCount ?? TOOLS.length);
   const uid = user ? await user.id().catch(() => null) : null;
   store = db && uid ? dbStore(db, uid) : memoryStore();
   setStatus(store.persistent ? "" : "Saving isn't available right now, so an adventure started now is lost when you close this page.");
@@ -126,9 +129,11 @@ $("#campaign-list").addEventListener("click", async (e) => {
 
 // ---------- new adventure ----------
 $("#cls-select").innerHTML = Object.keys(CLASSES).map((c) => `<option>${c}</option>`).join("");
+const showClassInfo = () => { $("#class-info").innerHTML = classInfoHtml($("#cls-select").value); };
+$("#cls-select").addEventListener("change", showClassInfo);
 function renderNewStats() { $("#stats-grid").innerHTML = statsHtml(newScores); }
 $("#btn-reroll").addEventListener("click", () => { newScores = rollAbilityScores(); renderNewStats(); });
-$("#btn-new").addEventListener("click", () => { $("#new-form").reset(); newScores = rollAbilityScores(); renderNewStats(); show("new"); });
+$("#btn-new").addEventListener("click", () => { $("#new-form").reset(); newScores = rollAbilityScores(); renderNewStats(); showClassInfo(); show("new"); });
 $("#btn-cancel-new").addEventListener("click", renderHome);
 
 $("#new-form").addEventListener("submit", async (e) => {
@@ -156,6 +161,7 @@ function turnEntries(t) {
 
 function openCampaign(c) {
   campaign = c;
+  ensureCharacter(c.character);
   $("#log").innerHTML = c.turns.flatMap(turnEntries).map(entryHtml).join("");
   $("#sheet").innerHTML = sheetHtml(c.character);
   show("play");
@@ -198,7 +204,7 @@ function interleave(text, marks) {
 
 function mechanicsNote(events) {
   const lines = events.filter((e) => e.kind !== "gm").map((e) => e.kind === "roll"
-    ? `Roll: ${e.reason}: ${e.notation} = ${e.total}${e.dc != null ? ` vs ${e.dc}, ${e.outcome}` : ""}`
+    ? `Roll: ${e.reason}: ${e.notation} = ${e.total}${e.dc != null ? ` vs ${e.dcLabel ?? "DC"} ${e.dc}, ${e.outcome}` : ""}${e.damage ? `, ${e.damage.total} damage` : ""}`
     : `Sheet: ${e.changes.join("; ")}`);
   return lines.length ? `\n\n<mechanics>\n${lines.join("\n")}\n</mechanics>` : "";
 }
@@ -213,7 +219,7 @@ function buildInput(text) {
 ABOUT THIS APP
 - Your reply is shown straight to the player as the story. Write only narration and dialogue.
 - After each of your turns the app records rolls and sheet changes in <mechanics> tags. Never write those tags yourself.
-${toolsOk ? "" : "- The dice tools are unavailable on this device: decide uncertain outcomes fairly yourself, and say plainly when the character fails or is hurt.\n"}`;
+${toolsOk ? "" : "- The rules tools are unavailable on this device: decide uncertain outcomes fairly yourself using the numbers on the sheet, and say plainly when the character fails or is hurt.\n"}`;
   const past = [];
   let used = bytes(rules) + bytes(sheetText(campaign.character)) + bytes(text) + 2000;
   let trimmed = false;
@@ -255,7 +261,7 @@ async function takeTurn(text, { opening = false } = {}) {
   $("#btn-begin")?.closest(".entry").remove();
   const box = document.createElement("div");
   $("#log").append(box);
-  const character = structuredClone(campaign.character);
+  const character = ensureCharacter(structuredClone(campaign.character));
   const marks = [];
   let full = "";
   const player = opening ? null : text;
@@ -267,32 +273,17 @@ async function takeTurn(text, { opening = false } = {}) {
   };
   draw();
 
-  const tools = [
-    {
-      name: "roll_dice", description: TOOLS[0].description, inputSchema: TOOLS[0].input_schema,
-      execute(input) {
-        if (!validRoll(input)) throw new Error("Invalid input: notation and reason are required.");
-        const r = rollDice(input.notation, input.advantage ?? "none");
-        if (!r) throw new Error(`Invalid dice notation: ${input.notation}`);
-        const dc = input.dc;
-        const outcome = dc === undefined ? undefined : r.total >= dc ? "success" : "failure";
-        marks.push({ at: full.length, ev: { kind: "roll", reason: String(input.reason), ...r, dc, outcome, advantage: input.advantage } });
-        draw();
-        return { total: r.total, dice: r.dice, dc, outcome };
-      },
+  // Each tool runs in this page: engine.js applies the rules to this turn's copy of the sheet.
+  const tools = TOOLS.slice(0, maxTools).map((t) => ({
+    name: t.name, description: t.description, inputSchema: t.input_schema,
+    execute(input) {
+      const { result, events } = executeTool(t.name, input, character); // throws: Claude sees the error and corrects itself
+      for (const ev of events) marks.push({ at: full.length, ev });
+      $("#sheet").innerHTML = sheetHtml(character);
+      draw();
+      return result;
     },
-    {
-      name: "update_character", description: TOOLS[1].description, inputSchema: TOOLS[1].input_schema,
-      execute(input) {
-        if (!validUpdate(input)) throw new Error("Invalid input. Check the parameter types.");
-        const changes = applyUpdate(character, input);
-        if (changes.length) marks.push({ at: full.length, ev: { kind: "change", changes } });
-        $("#sheet").innerHTML = sheetHtml(character);
-        draw();
-        return `Updated. Sheet now:\n${sheetText(character)}`;
-      },
-    },
-  ];
+  }));
 
   abort = new AbortController();
   try {

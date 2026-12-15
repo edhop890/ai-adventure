@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AI Adventure</title>
-  <meta name="claude:search" content="A solo fantasy role-playing game where Claude acts as the Game Master. Create a character with a class and rolled ability scores, choose a world, then type what you do while the story unfolds with dice rolls and a live character sheet. Like a tabletop RPG or text adventure, played alone.">
+  <meta name="claude:search" content="A solo fantasy role-playing game where Claude acts as the Game Master. Create a character with a class and rolled ability scores, choose a world, then type what you do while the story unfolds with dice rolls, combat, spells and a live character sheet. Like a tabletop RPG or text adventure, played alone.">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -61,6 +61,7 @@
         <label>Class
           <select name="cls" id="cls-select"></select>
         </label>
+        <p class="hint" id="class-info"></p>
         <label>Who are they? (optional)
           <textarea name="concept" rows="2" placeholder="e.g. A former soldier turned pilgrim, looking for his lost brother."></textarea>
         </label>
