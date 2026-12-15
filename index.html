@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Adventure</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <button class="link brand" id="btn-home" title="Back to your campaigns">⚔️ AI Adventure</button>
+    <span class="campaign-title" id="campaign-title"></span>
+    <span class="spacer"></span>
+    <span class="cost" id="cost" title="Estimated API cost of this campaign so far"></span>
+    <button id="btn-settings">Settings</button>
+  </header>
+
+  <!-- Campaign list -->
+  <main id="view-home" class="view">
+    <section class="panel narrow">
+      <h1>Your campaigns</h1>
+      <p class="hint" id="key-warning" hidden>
+        First, open <strong>Settings</strong> and paste your Anthropic API key.
+      </p>
+      <ul id="campaign-list" class="campaign-list"></ul>
+      <p class="empty" id="no-campaigns">No campaigns yet. Start one below.</p>
+      <div class="row">
+        <button class="primary" id="btn-new">Start a new adventure</button>
+        <label class="button">Import a save file
+          <input type="file" id="import-file" accept="application/json,.json" hidden>
+        </label>
+      </div>
+    </section>
+  </main>
+
+  <!-- New campaign / character creation -->
+  <main id="view-new" class="view" hidden>
+    <form class="panel narrow" id="new-form">
+      <h1>New adventure</h1>
+
+      <fieldset>
+        <legend>The world</legend>
+        <label>Style of play
+          <select name="style">
+            <option value="dnd">Classic tabletop: dice, stats and danger</option>
+            <option value="narrative">Story first: few dice, more character and drama</option>
+          </select>
+        </label>
+        <label>Setting
+          <select name="world">
+            <option>Classic high fantasy: kingdoms, ruins, dragons and old magic</option>
+            <option>A grim dark-age land of walled towns, plague and dark woods</option>
+            <option>Celtic myth: misty isles, the Otherworld and the Fair Folk</option>
+            <option>A sea of islands: pirates, merchant princes and sea monsters</option>
+            <option value="custom">My own (describe below)</option>
+          </select>
+        </label>
+        <label>Anything else you want in this world or story (optional)
+          <textarea name="extra" rows="3" placeholder="e.g. Start in a monastery on the edge of the wild. I'd like a mystery to solve."></textarea>
+        </label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Your character</legend>
+        <label>Name <input name="name" required maxlength="60" placeholder="e.g. Aldric of Wyke"></label>
+        <label>Class
+          <select name="cls" id="cls-select"></select>
+        </label>
+        <label>Who are they? (optional)
+          <textarea name="concept" rows="2" placeholder="e.g. A former soldier turned pilgrim, looking for his lost brother."></textarea>
+        </label>
+        <div class="stats-roll">
+          <div class="stats-grid" id="stats-grid"></div>
+          <button type="button" id="btn-reroll">Roll ability scores (4d6, drop lowest)</button>
+        </div>
+      </fieldset>
+
+      <div class="row">
+        <button type="button" id="btn-cancel-new">Cancel</button>
+        <button class="primary" type="submit">Begin the adventure</button>
+      </div>
+    </form>
+  </main>
+
+  <!-- Playing -->
+  <main id="view-play" class="view play" hidden>
+    <section class="story">
+      <div id="log" class="log" aria-live="polite"></div>
+      <form id="action-form" class="action-form">
+        <textarea id="action" rows="2" placeholder="What do you do? (Enter to send, Shift+Enter for a new line)"></textarea>
+        <div class="row">
+          <button type="button" id="btn-undo" title="Take back your last action and the GM's reply">Undo last turn</button>
+          <span class="spacer"></span>
+          <button type="button" id="btn-stop" hidden>Stop</button>
+          <button class="primary" type="submit" id="btn-send">Send</button>
+        </div>
+      </form>
+    </section>
+    <aside class="sheet" id="sheet"></aside>
+  </main>
+
+  <!-- Settings -->
+  <dialog id="settings">
+    <form method="dialog" class="panel">
+      <h2>Settings</h2>
+      <label>Anthropic API key
+        <input type="password" id="set-key" autocomplete="off" placeholder="sk-ant-...">
+      </label>
+      <p class="hint">Stored only in this browser on this device, and sent only to Anthropic.
+        Get a key at console.anthropic.com, and set a monthly spending limit there.</p>
+      <label>AI model
+        <select id="set-model"></select>
+      </label>
+      <label>Thinking effort
+        <select id="set-effort">
+          <option value="low">Low: fastest and cheapest</option>
+          <option value="medium">Medium: balanced</option>
+          <option value="high">High: slower, more careful</option>
+        </select>
+      </label>
+      <hr>
+      <div class="row">
+        <button type="button" id="btn-export">Download this campaign's save file</button>
+      </div>
+      <div class="row">
+        <span class="spacer"></span>
+        <button class="primary" value="save" id="btn-save-settings">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

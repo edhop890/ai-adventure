@@ -1,0 +1,57 @@
+# AI Adventure
+
+A solo role-playing game in your web browser, with Claude as the Game Master.
+Make a character, pick a world and a style of play, and the AI runs the story.
+Dice rolls and the character sheet are handled by the app, so the rules stay fair.
+
+## Playing it
+
+The game is a plain web page with no server. You need:
+
+1. **An Anthropic API key.** Sign in at <https://console.anthropic.com>, add some credit,
+   create a key, and **set a monthly spending limit** there. API usage is billed
+   separately from a Claude.ai subscription.
+2. **A place to open the page:**
+   - **GitHub Pages (any device):** in this repository go to *Settings → Pages*,
+     choose *Deploy from a branch*, branch `main`, folder `/ (root)`, and save.
+     After a minute the game is at `https://<your-username>.github.io/<repo-name>/`.
+     On a free GitHub account, Pages only works for public repositories.
+     The code holds no secrets, so making it public is safe.
+   - **On your own computer:** download the repository, open a terminal in its
+     folder and run `python3 -m http.server 8000`, then open <http://localhost:8000>.
+     (Opening `index.html` directly from disk won't work, because browsers block
+     JavaScript modules loaded from files.)
+3. Open **Settings** in the game and paste your API key. It is stored only in that
+   browser on that device and sent only to Anthropic.
+
+## Saves
+
+Campaigns are saved automatically in the browser you play in. They do **not**
+sync between devices. To move a campaign, or keep a backup, use **Save file** on
+the campaign list to download it, then **Import a save file** on the other device.
+Clearing your browser's site data deletes your campaigns, so keep backups of
+ones you care about.
+
+## Costs
+
+The header shows an estimate of what the current campaign has cost. Every turn
+re-sends the story so far, so long campaigns cost more per turn; prompt caching
+makes the repeated part about ten times cheaper. Rough guide for a 100-turn
+evening: around $1–3 on Claude Opus 5.5, less on Sonnet 5.5, pennies on Haiku 5.5.
+You can switch model and thinking effort in Settings at any time.
+
+## How it works
+
+| File | What it does |
+|---|---|
+| `index.html`, `styles.css` | The page and its look |
+| `app.js` | Screens, saving, undo, import/export |
+| `gm.js` | The Game Master: instructions to Claude, the dice and character-sheet tools, streaming |
+| `rules.js` | Classes, ability scores, fair dice (using the browser's cryptographic random numbers) |
+| `storage.js` | Saves campaigns in the browser (IndexedDB) |
+| `vendor/anthropic-sdk.js` | The official Anthropic JavaScript SDK, bundled into one file |
+
+To change how the Game Master behaves (tone, content limits, how often to roll),
+edit `systemPrompt()` in `gm.js`.
+
+To update the bundled SDK: `cd tools && npm install && npm run vendor`.

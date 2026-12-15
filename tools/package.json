@@ -1,0 +1,12 @@
+{
+  "name": "ai-adventure-tools",
+  "private": true,
+  "description": "Rebuilds vendor/anthropic-sdk.js (the Anthropic SDK as one browser file). Run: npm install && npm run vendor",
+  "scripts": {
+    "vendor": "esbuild entry.js --bundle --format=esm --minify --target=es2020 --outfile=../vendor/anthropic-sdk.js"
+  },
+  "devDependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
+    "esbuild": "^0.28.2"
+  }
+}
