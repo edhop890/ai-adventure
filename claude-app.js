@@ -28,10 +28,12 @@ function dbStore(db, uid) {
   const meta = ({ turns: _t, ...m }) => m;
   return {
     persistent: true,
-    async list() { return (await db.collection(root).get()).docs.map((d) => ({ id: d.id, ...d.data() })); },
+    // The database hands back read-only objects; copy them so the game can update them
+    // (older saves need new fields such as skills and spells added when they're opened).
+    async list() { return (await db.collection(root).get()).docs.map((d) => ({ id: d.id, ...structuredClone(d.data()) })); },
     async load(id) {
       const [m, t] = await Promise.all([db.doc(`${root}/${id}`).get(), turns(id).orderBy("n").limit(1000).get()]);
-      return m.exists ? { id, ...m.data(), turns: t.docs.map((d) => d.data()) } : null;
+      return m.exists ? { id, ...structuredClone(m.data()), turns: t.docs.map((d) => structuredClone(d.data())) } : null;
     },
     saveMeta: (c) => db.doc(`${root}/${c.id}`).set({ ...meta(c), updated: Date.now() }),
     addTurn: (c, t) => turns(c.id).doc(turnId(t.n)).set(t),
@@ -123,7 +125,10 @@ $("#campaign-list").addEventListener("click", async (e) => {
   if (!b) return;
   const c = await store.load(b.dataset.play || b.dataset.delete);
   if (!c) return renderHome();
-  if (b.dataset.play) openCampaign(c);
+  if (b.dataset.play) {
+    try { openCampaign(c); }
+    catch (err) { console.error(err); renderHome(); setStatus(`That adventure couldn't be opened (${err.message}). Please tell Claude in the chat.`); }
+  }
   else if (await ask(`Delete "${c.title}" for good? This can't be undone.`)) { await store.remove(c); renderHome(); }
 });
 
