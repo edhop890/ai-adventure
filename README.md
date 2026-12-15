@@ -73,6 +73,18 @@ The AI only names actions; the app does the maths, so it can't fudge them.
 The rules are original but follow familiar tabletop conventions. To change them, edit
 `rules.js` (the numbers and spell lists) or `engine.js` (how actions are resolved).
 
+## The secret outline
+
+Before a new adventure begins, the Game Master writes a hidden outline: what is really
+going on, who is involved and what they hide, where the clues are, what happens if you
+do nothing, and how it might end. It is sent to the Game Master every turn (never shown
+in the story), so mysteries stay consistent. During play the Game Master also notes new
+facts it invents in a hidden notebook.
+
+Adventures started before this feature can get one from *Settings → Prepare one from the
+story so far*: the Game Master reads the story and works out a truth that fits it.
+Settings also has a spoiler-protected *Show it* for when you're stuck or finished.
+
 ## How it works
 
 | File | What it does |

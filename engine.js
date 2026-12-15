@@ -233,13 +233,22 @@ function updateCharacter(ch, input) {
   return { result: `Updated. Sheet now:\n${sheetText(ch)}`, events: changes.length ? [{ kind: "change", changes }] : [] };
 }
 
-const HANDLERS = { check, attack, enemy_attack: enemyAttack, use_ability: useAbility, roll_dice: rollTool, update_character: updateCharacter };
+// Adds a fact to the Game Master's hidden notebook. Shows nothing in the story.
+function recordSecret(ch, input, ctx) {
+  const note = str(input.note, "note");
+  if (!ctx?.secrets) throw new Error("The notebook isn't available right now.");
+  ctx.secrets.notes.push(note.slice(0, 400));
+  return { result: "Recorded in your secret notes.", events: [] };
+}
 
-export function executeTool(name, input, character) {
+const HANDLERS = { check, attack, enemy_attack: enemyAttack, use_ability: useAbility, roll_dice: rollTool, update_character: updateCharacter, record_secret: recordSecret };
+
+// ctx: {secrets: {outline, notes: []}}, this turn's copy of the Game Master's hidden notes.
+export function executeTool(name, input, character, ctx) {
   const fn = HANDLERS[name];
   if (!fn) throw new Error(`Unknown tool ${name}.`);
   if (!input || typeof input !== "object") throw new Error("The tool input must be an object.");
   ensureCharacter(character);
-  return fn(character, input);
+  return fn(character, input, ctx);
 }
 

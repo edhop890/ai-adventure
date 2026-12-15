@@ -123,6 +123,18 @@
       <div class="row">
         <button type="button" id="btn-export">Download this campaign's save file</button>
       </div>
+      <section id="secrets-box" hidden>
+        <hr>
+        <h3>The Game Master's secret outline</h3>
+        <p class="hint" id="secrets-status"></p>
+        <div class="row">
+          <button type="button" id="btn-outline"></button>
+        </div>
+        <details id="secret-view">
+          <summary>Show it (spoilers!)</summary>
+          <pre id="secret-text" class="secret"></pre>
+        </details>
+      </section>
       <div class="row">
         <span class="spacer"></span>
         <button class="primary" value="save" id="btn-save-settings">Save</button>

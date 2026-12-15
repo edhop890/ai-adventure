@@ -84,6 +84,21 @@ export const TOOLS = [
     },
   },
   {
+    name: "record_secret",
+    description:
+      "Write a fact into your private Game Master notebook, which the player never sees. Use it whenever you establish something that matters and isn't " +
+      "already in the secret outline: a new character's name and secret, where a clue is hidden, who was where at what time, a change to the plan because " +
+      "of the player's choices. Record it before or straight after narrating it, so you stay consistent later.",
+    input_schema: {
+      type: "object",
+      properties: {
+        note: { type: "string", description: "One short fact, e.g. \"The ferryman, Osric, saw the abbot's boat at midnight but was paid to keep quiet.\"" },
+      },
+      required: ["note"],
+      additionalProperties: false,
+    },
+  },
+  {
     name: "update_character",
     description:
       "Change the player character's sheet for anything the other tools don't: damage from traps or falls, healing from potions, gold, items gained or lost, " +
@@ -122,7 +137,7 @@ export const TOOLS = [
   },
 ];
 
-export function systemPrompt(setup) {
+export function systemPrompt(setup, secrets) {
   const style = setup.style === "dnd"
     ? "This is a classic tabletop-style game. Call for checks whenever an outcome is uncertain or dangerous, and run combat turn by turn: the player acts, then each enemy acts."
     : "This is a story-first game. Focus on character, atmosphere, dialogue and choices. Call for checks only at genuinely dramatic, uncertain moments, perhaps once every few scenes, and keep fights short.";
@@ -146,5 +161,55 @@ RULES AND TOOLS
 - The player's latest message begins with their current sheet in <character_sheet> tags; treat it as the truth. It lists their trained skills, attacks, spells and spell slots left. The character can only cast spells on their sheet, and only while they have slots (cantrips are unlimited). If the player tries something beyond their abilities, it doesn't work.
 - Stats matter: strong characters hit hard with heavy weapons, nimble ones with finesse weapons and bows, clever wizards with spells. Describe results to match the numbers.
 - Enemies: decide each one's stats when they appear and keep them consistent; track their hit points yourself and say how hurt they look rather than giving numbers. Guide: weak (a wolf, a thug): AC 12, 7 HP, +3 to hit, 1d6+1 damage, save bonus +0. Average soldier: AC 14, 15 HP, +4, 1d8+2, saves +1. Tough (an ogre, a veteran): AC 15, 35 HP, +5, 2d6+3, saves +3. A boss: AC 16, 60 HP, +6, 2d8+4, saves +4, two attacks a turn. Match the danger to the character's level: early fights should be survivable with sense.
-- After each tool result, narrate what happened honestly, hit or miss, success or failure.`;
+- After each tool result, narrate what happened honestly, hit or miss, success or failure.${secretsSection(secrets)}`;
+}
+
+function secretsSection(secrets) {
+  if (!secrets?.outline && !secrets?.notes?.length) {
+    return `
+
+KEEPING THE STORY STRAIGHT
+- Whenever you establish a fact that matters later (a name, a secret, where something is hidden, who did what), record it with record_secret, and stay consistent with your recorded notes.`;
+  }
+  return `
+
+THE SECRET OUTLINE: FOR YOUR EYES ONLY
+This is the hidden truth of the adventure, prepared in advance. The player cannot see it.
+${secrets.outline ? `<secret_outline>\n${secrets.outline}\n</secret_outline>\n` : ""}${secrets.notes?.length ? `<secret_notes>\nFacts you recorded during play, which take precedence over the outline where they differ:\n${secrets.notes.map((n) => `- ${n}`).join("\n")}\n</secret_notes>\n` : ""}
+How to use it:
+- Every fact you narrate must agree with the outline and your notes. Before introducing a person, place or clue, check what the outline says about it.
+- Never reveal the outline or hint at its secrets beyond what the character has actually discovered. People lie, hide things and have their own agendas, as the outline says. Let the player uncover the truth through clues, questions and checks; reward sharp deductions, and don't confirm wrong theories.
+- The world moves on its own: follow the outline's timeline of what happens if the player does nothing.
+- When you establish a new fact that matters, record it with record_secret. If the player's choices make part of the outline impossible, adapt the rest so it stays consistent, and record the change.`;
+}
+
+// Instructions for writing the secret outline, for a new adventure or from the story so far.
+export function outlinePrompt(setup, character, storySoFar, earlier) {
+  const kept = earlier?.outline || earlier?.notes?.length ? `
+YOUR EARLIER PLANS
+Keep these unless the story so far contradicts them, and fold the noted facts into the new outline.
+${earlier.outline ? `<earlier_outline>\n${earlier.outline}\n</earlier_outline>\n` : ""}${earlier.notes?.length ? `<noted_during_play>\n${earlier.notes.map((n) => `- ${n}`).join("\n")}\n</noted_during_play>\n` : ""}` : "";
+  return `You are preparing a solo role-playing adventure as its Game Master. Write the secret outline that you will keep beside you while running it. The player will never see it.
+
+SETTING: ${setup.world}
+${setup.extra ? `THE PLAYER ASKED FOR: ${setup.extra}\n` : ""}STYLE: ${setup.style === "dnd" ? "classic tabletop: exploration, investigation and fair but dangerous fights" : "story first: character, atmosphere, dialogue and choices, few fights"}
+THE PLAYER CHARACTER: ${character.name}, a level ${character.level} ${character.cls}${character.concept ? ` (${character.concept})` : ""}. Pitch any danger for that level.
+${storySoFar ? `
+THE STORY SO FAR
+The adventure has already begun. Everything below is established and can't change: your outline must fit all of it, and must explain any mystery, person or clue already introduced. Where the story has left something open, choose the truth that best fits what has been shown.
+<story_so_far>
+${storySoFar}
+</story_so_far>
+` : ""}${kept}
+Write the outline in plain text under these headings, briefly and concretely, with names for everyone and everything. Under 900 words.
+PREMISE: what the character walks into${storySoFar ? " (as already established)" : ""}.
+THE TRUTH: what is really going on: who is behind it, what they want, what they have done and why.
+KEY PEOPLE: four to seven. For each: name, role, what they want, what they hide, and what they know that matters.
+PLACES: three to five, with anything hidden in each.
+CLUES: six to ten. For each: what it is, where or from whom it can be found, and what it reveals. Make every essential truth discoverable in at least three different ways, so the story can't stall.
+RED HERRINGS: one to three, and the innocent explanation of each.
+IF THE PLAYER DOES NOTHING: three to five steps the antagonist takes, in order.
+CLIMAX AND ENDINGS: the likely confrontation, and how things end if the player succeeds, partly succeeds or fails.
+If the adventure isn't a mystery (a quest, a journey, a war), keep the same headings and use them for its hidden truths, its people and its turning points.
+Write only the outline, with no introduction.`;
 }

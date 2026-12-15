@@ -1,6 +1,6 @@
 import { CLASSES, rollAbilityScores, makeCharacter, ensureCharacter } from "./rules.js";
 import { classInfoHtml, esc, paragraphs, entryHtml, sheetHtml, statsHtml } from "./ui.js";
-import { MODELS, DEFAULT_MODEL, playTurn } from "./gm.js";
+import { MODELS, DEFAULT_MODEL, playTurn, writeOutline } from "./gm.js";
 import { listCampaigns, getCampaign, saveCampaign, deleteCampaign, loadSettings, saveSettings } from "./storage.js";
 
 const $ = (sel) => document.querySelector(sel);
@@ -109,17 +109,28 @@ $("#new-form").addEventListener("submit", async (e) => {
     setup: { style: f.get("style"), world, extra: f.get("world") === "custom" ? "" : f.get("extra").trim() },
     character: makeCharacter({ name, cls: f.get("cls"), concept: f.get("concept").trim(), scores: newScores }),
     messages: [], log: [], checkpoints: [], cost: 0,
+    secrets: { outline: "", notes: [] },
   };
   await saveCampaign(c);
   openCampaign(c);
-  takeTurn(OPENING, { hidden: true });
+  beginAdventure();
 });
 
 // ---------- playing ----------
 function openCampaign(c) {
   campaign = c;
   ensureCharacter(c.character);
+  c.secrets ??= { outline: "", notes: [] };
+  c.secrets.notes ??= [];
   renderLog();
+  if (!c.log.length) {
+    appendEntry(`<div class="entry"><button class="primary" id="btn-begin">Begin the adventure</button></div>`)
+      .querySelector("button").addEventListener("click", beginAdventure);
+  }
+  if (c.log.length && !c.secrets.outline) {
+    appendEntry(entryHtml({ kind: "notice",
+      text: "Tip: this adventure began before secret outlines existed. To help the Game Master keep its mysteries straight, open Settings and choose “Prepare one from the story so far”." }));
+  }
   renderSheet(c.character);
   show("play");
   setBusy(false);
@@ -154,6 +165,61 @@ function setBusy(on) {
   $("#btn-stop").hidden = !on;
 }
 
+// A new adventure: the Game Master prepares the secret outline, then sets the opening scene.
+async function beginAdventure() {
+  if (!settings.apiKey) return openSettings();
+  $("#btn-begin")?.closest(".entry").remove();
+  if (!campaign.secrets.outline) await prepareOutline();
+  takeTurn(OPENING, { hidden: true });
+}
+
+// The story so far as plain text, newest part kept if it's too long.
+function storyText() {
+  const parts = [];
+  let used = 0;
+  for (let i = campaign.log.length - 1; i >= 0; i--) {
+    const e = campaign.log[i];
+    if (e.kind !== "player" && e.kind !== "gm") continue;
+    const part = `${e.kind === "player" ? "PLAYER" : "GAME MASTER"}: ${e.text}`;
+    if (used + part.length > 150_000) { parts.unshift("(The earliest part of the story is left out.)"); break; }
+    used += part.length;
+    parts.unshift(part);
+  }
+  return parts.join("\n\n");
+}
+
+// Asks the Game Master to write the hidden outline: for a new adventure, or to fit the story so far.
+async function prepareOutline() {
+  if (!campaign || busy) return false;
+  if (!settings.apiKey) { openSettings(); return false; }
+  setBusy(true);
+  const c = campaign;
+  const midway = c.log.some((e) => e.kind === "gm");
+  const note = appendEntry(`<div class="entry thinking">${midway ? "The Game Master is studying the story and preparing a secret outline" : "The Game Master is preparing your adventure"}</div>`);
+  abort = new AbortController();
+  try {
+    const r = await writeOutline({ campaign: c, settings, storySoFar: midway ? storyText() : "", signal: abort.signal });
+    c.secrets = { outline: r.outline, notes: midway ? [] : c.secrets.notes };
+    c.cost = (c.cost ?? 0) + r.cost;
+    await saveCampaign(c);
+    note.remove();
+    if (midway) appendEntry(entryHtml({ kind: "change", changes: ["🔒 The Game Master has prepared a secret outline."] }));
+    return true;
+  } catch (err) {
+    note.remove();
+    if (err.kind !== "aborted") {
+      appendEntry(entryHtml({ kind: "notice",
+        text: `The secret outline couldn't be prepared: ${err.message} ${midway ? "" : "The adventure will begin without one; you can prepare it later in Settings."}` }));
+    }
+    console.error(err);
+    return false;
+  } finally {
+    abort = null;
+    setBusy(false);
+    updateCost();
+  }
+}
+
 async function takeTurn(text, { hidden = false } = {}) {
   if (busy) return;
   if (!settings.apiKey) { openSettings(); return; }
@@ -182,10 +248,11 @@ async function takeTurn(text, { hidden = false } = {}) {
     const r = await playTurn({ campaign, settings, playerText: text, signal: abort.signal, ui });
     campaign.checkpoints = [...(campaign.checkpoints ?? []), {
       messages: campaign.messages.length, log: campaign.log.length,
-      character: campaign.character, cost: campaign.cost, text: hidden ? "" : text,
+      character: campaign.character, secrets: campaign.secrets, cost: campaign.cost, text: hidden ? "" : text,
     }].slice(-50);
     campaign.messages = r.messages;
     campaign.character = r.character;
+    campaign.secrets = r.secrets;
     campaign.log = [...campaign.log, ...(playerEv ? [playerEv] : []), ...r.events];
     campaign.cost = (campaign.cost ?? 0) + r.cost;
     await saveCampaign(campaign);
@@ -229,6 +296,8 @@ $("#btn-undo").addEventListener("click", async () => {
   campaign.messages = campaign.messages.slice(0, cp.messages);
   campaign.log = campaign.log.slice(0, cp.log);
   campaign.character = cp.character;
+  // drop only the notes that turn added (the outline itself is kept, even if rewritten since)
+  if (cp.secrets) campaign.secrets = { outline: campaign.secrets.outline, notes: campaign.secrets.notes.slice(0, cp.secrets.notes.length) };
   campaign.cost = cp.cost;   // the money was spent, but this keeps the counter tied to the story
   await saveCampaign(campaign);
   renderLog();
@@ -244,7 +313,28 @@ $("#btn-home").addEventListener("click", () => { if (!busy) renderHome(); });
 // ---------- settings ----------
 $("#set-model").innerHTML = Object.entries(MODELS).map(([id, m]) => `<option value="${id}">${esc(m.label)}</option>`).join("");
 
+function renderSecrets() {
+  $("#secrets-box").hidden = !campaign;
+  if (!campaign) return;
+  const sec = campaign.secrets;
+  $("#secrets-status").textContent = sec.outline
+    ? `Prepared. The Game Master consults it every turn${sec.notes.length ? `, along with ${sec.notes.length} fact${sec.notes.length === 1 ? "" : "s"} it has noted during play` : ""}.`
+    : `This adventure has no secret outline yet${sec.notes.length ? ` (the Game Master has noted ${sec.notes.length} fact${sec.notes.length === 1 ? "" : "s"})` : ""}.`;
+  $("#btn-outline").textContent = sec.outline ? "Rewrite it from the story so far" : campaign.log.length ? "Prepare one from the story so far" : "Prepare one now";
+  $("#btn-outline").disabled = busy;
+  $("#secret-view").hidden = !sec.outline && !sec.notes.length;
+  $("#secret-view").open = false;
+  $("#secret-text").textContent = (sec.outline || "(No outline.)") + (sec.notes.length ? `\n\nNOTED DURING PLAY\n${sec.notes.map((n) => `- ${n}`).join("\n")}` : "");
+}
+
+$("#btn-outline").addEventListener("click", async () => {
+  if (campaign.secrets.outline && !confirm("Replace the secret outline with a new one that fits the story so far? Notes from play are folded into it.")) return;
+  $("#settings").close();
+  await prepareOutline();
+});
+
 function openSettings() {
+  renderSecrets();
   $("#set-key").value = settings.apiKey ?? "";
   $("#set-model").value = settings.model in MODELS ? settings.model : DEFAULT_MODEL;
   $("#set-effort").value = settings.effort ?? "medium";
@@ -259,6 +349,7 @@ $("#settings").addEventListener("close", () => {
   settings = { apiKey: $("#set-key").value.trim(), model: $("#set-model").value, effort: $("#set-effort").value };
   saveSettings(settings);
   $("#key-warning").hidden = !!settings.apiKey;
+  if (settings.apiKey && campaign && !campaign.log.length && !busy && $("#btn-begin")) beginAdventure();
 });
 
 renderNewStats();

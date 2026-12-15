@@ -1,7 +1,7 @@
 // The Game Master: talks to Claude through the official Anthropic SDK.
 import Anthropic from "./vendor/anthropic-sdk.js";
 import { sheetText, ensureCharacter } from "./rules.js";
-import { TOOLS, systemPrompt } from "./prompt.js";
+import { TOOLS, systemPrompt, outlinePrompt } from "./prompt.js";
 import { executeTool } from "./engine.js";
 
 // Tool inputs stream as they're written; engine.js validates every input before acting on it.
@@ -37,6 +37,7 @@ export async function playTurn({ campaign, settings, playerText, signal, ui }) {
   const client = new Anthropic({ apiKey: settings.apiKey, dangerouslyAllowBrowser: true, maxRetries: 2 });
   const model = settings.model in MODELS ? settings.model : DEFAULT_MODEL;
   const character = ensureCharacter(structuredClone(campaign.character));
+  const secrets = structuredClone(campaign.secrets ?? { outline: "", notes: [] }); // record_secret adds to this copy
   const messages = [...campaign.messages];
   const events = []; // what to show in the story log: {kind, ...}
   let cost = 0;
@@ -55,7 +56,7 @@ export async function playTurn({ campaign, settings, playerText, signal, ui }) {
     const stream = client.beta.messages.stream({
       model,
       max_tokens: 16000,
-      system: systemPrompt(campaign.setup),
+      system: systemPrompt(campaign.setup, secrets),
       tools: API_TOOLS,
       messages,
       output_config: { effort: settings.effort || "medium" },
@@ -75,13 +76,7 @@ export async function playTurn({ campaign, settings, playerText, signal, ui }) {
       message = await stream.finalMessage();
     } catch (err) {
       ui.thinking(false);
-      if (signal?.aborted) throw new TurnError("Stopped.", "aborted");
-      if (err instanceof Anthropic.AuthenticationError) throw new TurnError("Your API key was rejected. Check it in Settings.", "auth");
-      if (err instanceof Anthropic.PermissionDeniedError) throw new TurnError("Your API key isn't allowed to use this model.", "auth");
-      if (err instanceof Anthropic.RateLimitError) throw new TurnError("Too many requests, or your account is out of credit. Wait a minute and try again.", "rate");
-      if (err instanceof Anthropic.APIConnectionError) throw new TurnError("Couldn't reach Anthropic. Check your internet connection.", "network");
-      if (err instanceof Anthropic.APIError) throw new TurnError(`The AI service returned an error (${err.status ?? "?"}): ${err.message}`, "api");
-      throw new TurnError(`Something went wrong: ${err?.message ?? err}`, "other");
+      throw friendlyError(err, signal);
     }
     ui.thinking(false);
     cost += priceOf(model, message.usage);
@@ -102,7 +97,7 @@ export async function playTurn({ campaign, settings, playerText, signal, ui }) {
     const results = [];
     for (const tool of toolUses) {
       try {
-        const { result, events: evs } = executeTool(tool.name, tool.input, character);
+        const { result, events: evs } = executeTool(tool.name, tool.input, character, { secrets });
         for (const ev of evs) { events.push(ev); ui.event(ev); }
         ui.sheet(character);
         results.push({ type: "tool_result", tool_use_id: tool.id, content: typeof result === "string" ? result : JSON.stringify(result) });
@@ -113,5 +108,43 @@ export async function playTurn({ campaign, settings, playerText, signal, ui }) {
     messages.push({ role: "user", content: results });
   }
 
-  return { messages, character, events, cost };
+  return { messages, character, secrets, events, cost };
+}
+
+function friendlyError(err, signal) {
+  if (signal?.aborted) return new TurnError("Stopped.", "aborted");
+  if (err instanceof Anthropic.AuthenticationError) return new TurnError("Your API key was rejected. Check it in Settings.", "auth");
+  if (err instanceof Anthropic.PermissionDeniedError) return new TurnError("Your API key isn't allowed to use this model.", "auth");
+  if (err instanceof Anthropic.RateLimitError) return new TurnError("Too many requests, or your account is out of credit. Wait a minute and try again.", "rate");
+  if (err instanceof Anthropic.APIConnectionError) return new TurnError("Couldn't reach Anthropic. Check your internet connection.", "network");
+  if (err instanceof Anthropic.APIError) return new TurnError(`The AI service returned an error (${err.status ?? "?"}): ${err.message}`, "api");
+  return new TurnError(`Something went wrong: ${err?.message ?? err}`, "other");
+}
+
+/**
+ * Asks the Game Master to write the adventure's hidden outline, for a new adventure
+ * or (given the story so far) to fit an adventure already under way.
+ */
+export async function writeOutline({ campaign, settings, storySoFar, signal }) {
+  const client = new Anthropic({ apiKey: settings.apiKey, dangerouslyAllowBrowser: true, maxRetries: 2 });
+  const model = settings.model in MODELS ? settings.model : DEFAULT_MODEL;
+  let message;
+  try {
+    const stream = client.beta.messages.stream({
+      model,
+      max_tokens: 16000,
+      messages: [{ role: "user", content: outlinePrompt(campaign.setup, campaign.character, storySoFar, storySoFar ? campaign.secrets : null) }],
+      output_config: { effort: settings.effort || "medium" },
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+    }, { signal });
+    message = await stream.finalMessage();
+  } catch (err) {
+    throw friendlyError(err, signal);
+  }
+  const cost = priceOf(model, message.usage);
+  if (message.stop_reason === "refusal") throw new TurnError("The AI declined to write the outline.", "refusal");
+  const text = message.content.filter((b) => b.type === "text").map((b) => b.text).join("").trim();
+  if (!text) throw new TurnError("The AI returned an empty outline.", "other");
+  return { outline: text, cost };
 }

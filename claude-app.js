@@ -2,13 +2,14 @@
 // Claude answers through the player's own Claude account (the "sample" capability),
 // and campaigns are saved in the page's private database (the "db" capability).
 import { CLASSES, rollAbilityScores, makeCharacter, sheetText, ensureCharacter } from "./rules.js";
-import { TOOLS, systemPrompt } from "./prompt.js";
+import { TOOLS, systemPrompt, outlinePrompt } from "./prompt.js";
 import { executeTool } from "./engine.js";
 import { classInfoHtml, esc, entryHtml, sheetHtml, statsHtml } from "./ui.js";
 
 const $ = (sel) => document.querySelector(sel);
 const OPENING = "Begin the adventure: introduce my character's situation and set the opening scene.";
 const HISTORY_BUDGET = 200_000; // bytes of past story sent each turn (the limit is 256 KiB)
+const OUTLINE_STORY_BUDGET = 150_000; // bytes of story sent when preparing an outline mid-adventure
 
 let sample = null, toolsOk = false, maxTools = TOOLS.length;
 let store = null;          // where campaigns are saved
@@ -110,10 +111,11 @@ async function renderHome() {
     </li>`).join("");
 }
 
-function ask(text) {
+function ask(text, yes = "Delete") {
   return new Promise((resolve) => {
     const d = $("#confirm");
     $("#confirm-text").textContent = text;
+    $("#confirm-yes").textContent = yes;
     d.returnValue = "";
     d.addEventListener("close", () => resolve(d.returnValue === "yes"), { once: true });
     d.showModal();
@@ -152,11 +154,12 @@ $("#new-form").addEventListener("submit", async (e) => {
     created: Date.now(),
     setup: { style: f.get("style"), world: custom ? (f.get("extra").trim() || "A setting of the player's choosing") : f.get("world"), extra: custom ? "" : f.get("extra").trim() },
     character: makeCharacter({ name, cls: f.get("cls"), concept: f.get("concept").trim(), scores: newScores }),
+    secrets: { outline: "", notes: [] },
     turns: [],
   };
   try { await store.saveMeta(c); } catch { setStatus("The adventure couldn't be saved."); return renderHome(); }
   openCampaign(c);
-  takeTurn(OPENING, { opening: true });
+  beginAdventure();
 });
 
 // ---------- playing ----------
@@ -167,16 +170,29 @@ function turnEntries(t) {
 function openCampaign(c) {
   campaign = c;
   ensureCharacter(c.character);
+  c.secrets ??= { outline: "", notes: [] };
+  c.secrets.notes ??= [];
   $("#log").innerHTML = c.turns.flatMap(turnEntries).map(entryHtml).join("");
   $("#sheet").innerHTML = sheetHtml(c.character);
   show("play");
   setBusy(false);
   scrollDown();
   $("#action").focus();
+  if (c.turns.length && !c.secrets.outline) {
+    $("#log").insertAdjacentHTML("beforeend", entryHtml({ kind: "notice",
+      text: "Tip: this adventure began before secret outlines existed. To help the Game Master keep its mysteries straight, open Settings and choose “Prepare one from the story so far”." }));
+  }
   if (!c.turns.length) {
     $("#log").insertAdjacentHTML("beforeend", `<div class="entry"><button class="primary" id="btn-begin">Begin the adventure</button></div>`);
-    $("#btn-begin").addEventListener("click", () => takeTurn(OPENING, { opening: true }));
+    $("#btn-begin").addEventListener("click", beginAdventure);
   }
+}
+
+// A new adventure: the Game Master prepares the secret outline, then sets the opening scene.
+async function beginAdventure() {
+  $("#btn-begin")?.closest(".entry").remove();
+  if (!campaign.secrets.outline) await prepareOutline();
+  takeTurn(OPENING, { opening: true });
 }
 
 function scrollDown() {
@@ -216,10 +232,58 @@ function mechanicsNote(events) {
 
 const bytes = (s) => new TextEncoder().encode(s).length;
 
+// The story so far as plain text, newest part kept if it's too long.
+function storyText() {
+  const parts = [];
+  let used = 0;
+  for (let i = campaign.turns.length - 1; i >= 0; i--) {
+    const t = campaign.turns[i];
+    const part = `${t.player ? `PLAYER: ${t.player}\n\n` : ""}GAME MASTER: ${t.gm}`;
+    if (used + bytes(part) > OUTLINE_STORY_BUDGET) { parts.unshift("(The earliest part of the story is left out.)"); break; }
+    used += bytes(part);
+    parts.unshift(part);
+  }
+  return parts.join("\n\n");
+}
+
+// Asks the Game Master to write the hidden outline: for a new adventure, or to fit the story so far.
+async function prepareOutline() {
+  if (!campaign || busy) return false;
+  setBusy(true);
+  const c = campaign;
+  const note = document.createElement("div");
+  note.className = "entry thinking";
+  note.textContent = c.turns.length ? "The Game Master is studying the story and preparing a secret outline" : "The Game Master is preparing your adventure";
+  $("#log").append(note);
+  scrollDown();
+  abort = new AbortController();
+  try {
+    const { text } = await sample(outlinePrompt(c.setup, c.character, c.turns.length ? storyText() : "", c.turns.length ? c.secrets : null), {
+      signal: abort.signal, cache: false, modelTier: settings.tier, effort: settings.effort,
+    });
+    c.secrets = { outline: text.trim(), notes: c.turns.length ? [] : c.secrets.notes };
+    await store.saveMeta(c).catch(() => {});
+    note.remove();
+    if (c.turns.length) $("#log").insertAdjacentHTML("beforeend", entryHtml({ kind: "change", changes: ["🔒 The Game Master has prepared a secret outline."] }));
+    return true;
+  } catch (e) {
+    note.remove();
+    if (e?.code !== "cancelled") {
+      $("#log").insertAdjacentHTML("beforeend", entryHtml({ kind: "notice",
+        text: `The secret outline couldn't be prepared: ${errorText(e)} ${c.turns.length ? "" : "The adventure will begin without one; you can prepare it later in Settings."}` }));
+    }
+    return false;
+  } finally {
+    abort = null;
+    setBusy(false);
+    scrollDown();
+  }
+}
+
 // Claude keeps no memory between turns, so each turn sends the rules and as much
 // of the story as fits, newest first, followed by the sheet and the player's action.
-function buildInput(text) {
-  let rules = systemPrompt(campaign.setup) + `
+function buildInput(text, secrets) {
+  let rules = systemPrompt(campaign.setup, secrets) + `
 
 ABOUT THIS APP
 - Your reply is shown straight to the player as the story. Write only narration and dialogue.
@@ -267,6 +331,7 @@ async function takeTurn(text, { opening = false } = {}) {
   const box = document.createElement("div");
   $("#log").append(box);
   const character = ensureCharacter(structuredClone(campaign.character));
+  const secrets = structuredClone(campaign.secrets); // record_secret adds to this turn's copy
   const marks = [];
   let full = "";
   const player = opening ? null : text;
@@ -282,7 +347,7 @@ async function takeTurn(text, { opening = false } = {}) {
   const tools = TOOLS.slice(0, maxTools).map((t) => ({
     name: t.name, description: t.description, inputSchema: t.input_schema,
     execute(input) {
-      const { result, events } = executeTool(t.name, input, character); // throws: Claude sees the error and corrects itself
+      const { result, events } = executeTool(t.name, input, character, { secrets }); // throws: Claude sees the error and corrects itself
       for (const ev of events) marks.push({ at: full.length, ev });
       $("#sheet").innerHTML = sheetHtml(character);
       draw();
@@ -292,7 +357,7 @@ async function takeTurn(text, { opening = false } = {}) {
 
   abort = new AbortController();
   try {
-    const res = await sample(buildInput(text), {
+    const res = await sample(buildInput(text, secrets), {
       signal: abort.signal,
       onText: ({ text: t }) => { full = t; draw(); },
       ...(toolsOk ? { tools } : { cache: false }),
@@ -305,10 +370,11 @@ async function takeTurn(text, { opening = false } = {}) {
     const turn = {
       n: campaign.turns.length, player, events,
       gm: full + mechanicsNote(events),
-      characterBefore: campaign.character, at: Date.now(),
+      characterBefore: campaign.character, notesBefore: campaign.secrets.notes.length, at: Date.now(),
     };
     campaign.turns.push(turn);
     campaign.character = character;
+    campaign.secrets = secrets;
     box.innerHTML = turnEntries(turn).map(entryHtml).join("");
     try {
       await store.addTurn(campaign, turn);
@@ -356,6 +422,7 @@ $("#btn-undo").addEventListener("click", async () => {
     await store.removeTurn(campaign, t);
     campaign.turns.pop();
     campaign.character = t.characterBefore;
+    campaign.secrets.notes = campaign.secrets.notes.slice(0, t.notesBefore ?? campaign.secrets.notes.length);
     await store.saveMeta(campaign);
   } catch {
     $("#log").insertAdjacentHTML("beforeend", entryHtml({ kind: "notice", text: "Couldn't undo just now. Try again." }));
@@ -368,7 +435,28 @@ $("#btn-undo").addEventListener("click", async () => {
 $("#btn-home").addEventListener("click", () => { if (!busy) renderHome(); });
 
 // ---------- settings ----------
+function renderSecrets() {
+  $("#secrets-box").hidden = !campaign;
+  if (!campaign) return;
+  const sec = campaign.secrets;
+  $("#secrets-status").textContent = sec.outline
+    ? `Prepared. The Game Master consults it every turn${sec.notes.length ? `, along with ${sec.notes.length} fact${sec.notes.length === 1 ? "" : "s"} it has noted during play` : ""}.`
+    : `This adventure has no secret outline yet${sec.notes.length ? ` (the Game Master has noted ${sec.notes.length} fact${sec.notes.length === 1 ? "" : "s"})` : ""}.`;
+  $("#btn-outline").textContent = sec.outline ? "Rewrite it from the story so far" : campaign.turns.length ? "Prepare one from the story so far" : "Prepare one now";
+  $("#btn-outline").disabled = busy;
+  $("#secret-view").hidden = !sec.outline && !sec.notes.length;
+  $("#secret-view").open = false;
+  $("#secret-text").textContent = (sec.outline || "(No outline.)") + (sec.notes.length ? `\n\nNOTED DURING PLAY\n${sec.notes.map((n) => `- ${n}`).join("\n")}` : "");
+}
+
+$("#btn-outline").addEventListener("click", async () => {
+  if (campaign.secrets.outline && !(await ask("Replace the secret outline with a new one that fits the story so far? Notes from play are folded into it.", "Rewrite"))) return;
+  $("#settings").close();
+  await prepareOutline();
+});
+
 $("#btn-settings").addEventListener("click", () => {
+  renderSecrets();
   $("#set-tier").value = settings.tier;
   $("#set-effort").value = settings.effort;
   $("#settings").returnValue = "";
