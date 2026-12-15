@@ -4,7 +4,18 @@ A solo role-playing game in your web browser, with Claude as the Game Master.
 Make a character, pick a world and a style of play, and the AI runs the story.
 Dice rolls and the character sheet are handled by the app, so the rules stay fair.
 
-## Playing it
+There are two versions of the same game:
+
+- **The Claude page** (`claude.html`): published as a private page in your Claude
+  account. It needs no API key: Claude answers through your own Claude plan, and
+  campaigns are saved in the page's private database, so they follow you to any
+  device where you're signed in to Claude.
+- **The standalone version** (`index.html`): works in any browser with your own
+  Anthropic API key, hosted on GitHub Pages or your own computer. Described below.
+
+Campaigns don't move between the two versions.
+
+## Playing the standalone version
 
 The game is a plain web page with no server. You need:
 
@@ -44,14 +55,17 @@ You can switch model and thinking effort in Settings at any time.
 
 | File | What it does |
 |---|---|
-| `index.html`, `styles.css` | The page and its look |
-| `app.js` | Screens, saving, undo, import/export |
-| `gm.js` | The Game Master: instructions to Claude, the dice and character-sheet tools, streaming |
+| `index.html`, `styles.css` | The standalone page and its look (the stylesheet is shared) |
+| `app.js` | Standalone version: screens, saving, undo, import/export |
+| `gm.js` | Standalone version: talks to Claude through the API, with streaming |
+| `claude.html`, `claude-app.js` | The Claude-page version: asks Claude through your Claude account, saves to the page's database |
+| `prompt.js` | Shared: the Game Master's instructions and the dice and character-sheet tools |
+| `ui.js` | Shared: how the story, dice rolls and character sheet are drawn |
 | `rules.js` | Classes, ability scores, fair dice (using the browser's cryptographic random numbers) |
 | `storage.js` | Saves campaigns in the browser (IndexedDB) |
 | `vendor/anthropic-sdk.js` | The official Anthropic JavaScript SDK, bundled into one file |
 
 To change how the Game Master behaves (tone, content limits, how often to roll),
-edit `systemPrompt()` in `gm.js`.
+edit `systemPrompt()` in `prompt.js`. It applies to both versions.
 
 To update the bundled SDK: `cd tools && npm install && npm run vendor`.

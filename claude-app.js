@@ -1,0 +1,387 @@
+// AI Adventure, the version that runs as a page inside Claude.
+// Claude answers through the player's own Claude account (the "sample" capability),
+// and campaigns are saved in the page's private database (the "db" capability).
+import { CLASSES, rollAbilityScores, makeCharacter, rollDice, applyUpdate, sheetText } from "./rules.js";
+import { TOOLS, systemPrompt, validRoll, validUpdate } from "./prompt.js";
+import { esc, entryHtml, sheetHtml, statsHtml } from "./ui.js";
+
+const $ = (sel) => document.querySelector(sel);
+const OPENING = "Begin the adventure: introduce my character's situation and set the opening scene.";
+const HISTORY_BUDGET = 200_000; // bytes of past story sent each turn (the limit is 256 KiB)
+
+let sample = null, toolsOk = false;
+let store = null;          // where campaigns are saved
+let campaign = null;       // {id, title, created, updated, setup, character, turns: [...]}
+let busy = false, abort = null;
+let newScores = rollAbilityScores();
+let settings = { tier: "default", effort: "medium" };
+try { settings = { ...settings, ...JSON.parse(localStorage.getItem("ai-adventure.claude-settings")) }; } catch {}
+
+// ---------- saving ----------
+// One document per campaign (sheet and setup) and one per turn, all in the player's
+// private area of the database, so no document grows without limit.
+function dbStore(db, uid) {
+  const root = `data/users/${uid}`;
+  const turns = (cid) => db.doc(`${root}/${cid}`).collection("turns");
+  const turnId = (n) => `t${String(n).padStart(6, "0")}`;
+  const meta = ({ turns: _t, ...m }) => m;
+  return {
+    persistent: true,
+    async list() { return (await db.collection(root).get()).docs.map((d) => ({ id: d.id, ...d.data() })); },
+    async load(id) {
+      const [m, t] = await Promise.all([db.doc(`${root}/${id}`).get(), turns(id).orderBy("n").limit(1000).get()]);
+      return m.exists ? { id, ...m.data(), turns: t.docs.map((d) => d.data()) } : null;
+    },
+    saveMeta: (c) => db.doc(`${root}/${c.id}`).set({ ...meta(c), updated: Date.now() }),
+    addTurn: (c, t) => turns(c.id).doc(turnId(t.n)).set(t),
+    removeTurn: (c, t) => turns(c.id).doc(turnId(t.n)).delete(),
+    async remove(c) {
+      for (const t of c.turns) await turns(c.id).doc(turnId(t.n)).delete();
+      await db.doc(`${root}/${c.id}`).delete();
+    },
+  };
+}
+
+function memoryStore() {
+  const all = new Map();
+  return {
+    persistent: false,
+    async list() { return [...all.values()]; },
+    async load(id) { return all.get(id) ? structuredClone(all.get(id)) : null; },
+    async saveMeta(c) { all.set(c.id, structuredClone({ ...c, turns: all.get(c.id)?.turns ?? [], updated: Date.now() })); },
+    async addTurn(c, t) { all.get(c.id).turns.push(structuredClone(t)); },
+    async removeTurn(c, t) { const x = all.get(c.id); x.turns = x.turns.filter((y) => y.n !== t.n); },
+    async remove(c) { all.delete(c.id); },
+  };
+}
+
+// ---------- start-up ----------
+async function start() {
+  renderNewStats();
+  setStatus("Connecting to Claude…");
+  if (!window.claude) {
+    setStatus("This page only works inside Claude. Open it from claude.ai or the Claude app.");
+    $("#btn-new").disabled = true;
+    return;
+  }
+  const [s, db, user] = await Promise.all([claude.use("sample"), claude.use("db"), claude.use("user")]);
+  sample = s;
+  if (!sample) {
+    setStatus("Claude isn't available to this page right now, so the game can't run here.");
+    $("#btn-new").disabled = true;
+    return;
+  }
+  toolsOk = !!(await sample.limits().catch(() => null))?.tools;
+  const uid = user ? await user.id().catch(() => null) : null;
+  store = db && uid ? dbStore(db, uid) : memoryStore();
+  setStatus(store.persistent ? "" : "Saving isn't available right now, so an adventure started now is lost when you close this page.");
+  renderHome();
+}
+
+function setStatus(text) { $("#status").textContent = text; $("#status").hidden = !text; }
+
+// ---------- views ----------
+function show(view) {
+  for (const v of document.querySelectorAll(".view")) v.hidden = v.id !== `view-${view}`;
+  $("#campaign-title").textContent = view === "play" && campaign ? campaign.title : "";
+}
+
+async function renderHome() {
+  campaign = null;
+  show("home");
+  let list = [];
+  try { list = (await store.list()).sort((a, b) => b.updated - a.updated); }
+  catch { setStatus("Your saved adventures couldn't be loaded. Try reloading the page."); }
+  $("#no-campaigns").hidden = list.length > 0;
+  $("#campaign-list").innerHTML = list.map((c) => `
+    <li>
+      <div class="grow">
+        <div>${esc(c.title)}</div>
+        <div class="meta">${esc(c.character.name)}, level ${Number(c.character.level)} ${esc(c.character.cls)} ·
+          last played ${new Date(c.updated).toLocaleDateString()}</div>
+      </div>
+      <button data-play="${esc(c.id)}" class="primary">Play</button>
+      <button data-delete="${esc(c.id)}" class="danger">Delete</button>
+    </li>`).join("");
+}
+
+function ask(text) {
+  return new Promise((resolve) => {
+    const d = $("#confirm");
+    $("#confirm-text").textContent = text;
+    d.returnValue = "";
+    d.addEventListener("close", () => resolve(d.returnValue === "yes"), { once: true });
+    d.showModal();
+  });
+}
+
+$("#campaign-list").addEventListener("click", async (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  const c = await store.load(b.dataset.play || b.dataset.delete);
+  if (!c) return renderHome();
+  if (b.dataset.play) openCampaign(c);
+  else if (await ask(`Delete "${c.title}" for good? This can't be undone.`)) { await store.remove(c); renderHome(); }
+});
+
+// ---------- new adventure ----------
+$("#cls-select").innerHTML = Object.keys(CLASSES).map((c) => `<option>${c}</option>`).join("");
+function renderNewStats() { $("#stats-grid").innerHTML = statsHtml(newScores); }
+$("#btn-reroll").addEventListener("click", () => { newScores = rollAbilityScores(); renderNewStats(); });
+$("#btn-new").addEventListener("click", () => { $("#new-form").reset(); newScores = rollAbilityScores(); renderNewStats(); show("new"); });
+$("#btn-cancel-new").addEventListener("click", renderHome);
+
+$("#new-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  const custom = f.get("world") === "custom";
+  const name = f.get("name").trim();
+  const c = {
+    id: crypto.randomUUID(),
+    title: `${name}'s adventure`,
+    created: Date.now(),
+    setup: { style: f.get("style"), world: custom ? (f.get("extra").trim() || "A setting of the player's choosing") : f.get("world"), extra: custom ? "" : f.get("extra").trim() },
+    character: makeCharacter({ name, cls: f.get("cls"), concept: f.get("concept").trim(), scores: newScores }),
+    turns: [],
+  };
+  try { await store.saveMeta(c); } catch { setStatus("The adventure couldn't be saved."); return renderHome(); }
+  openCampaign(c);
+  takeTurn(OPENING, { opening: true });
+});
+
+// ---------- playing ----------
+function turnEntries(t) {
+  return [...(t.player ? [{ kind: "player", text: t.player }] : []), ...t.events];
+}
+
+function openCampaign(c) {
+  campaign = c;
+  $("#log").innerHTML = c.turns.flatMap(turnEntries).map(entryHtml).join("");
+  $("#sheet").innerHTML = sheetHtml(c.character);
+  show("play");
+  setBusy(false);
+  scrollDown();
+  $("#action").focus();
+  if (!c.turns.length) {
+    $("#log").insertAdjacentHTML("beforeend", `<div class="entry"><button class="primary" id="btn-begin">Begin the adventure</button></div>`);
+    $("#btn-begin").addEventListener("click", () => takeTurn(OPENING, { opening: true }));
+  }
+}
+
+function scrollDown() {
+  const log = $("#log");
+  log.scrollTop = log.scrollHeight;
+  if (window.innerWidth <= 800) window.scrollTo(0, document.body.scrollHeight);
+}
+
+function setBusy(on) {
+  busy = on;
+  $("#btn-send").disabled = on;
+  $("#btn-undo").disabled = on || !campaign?.turns.length;
+  $("#btn-stop").hidden = !on;
+}
+
+// Splits Claude's answer at the points where a tool ran, so dice cards appear where they happened.
+function interleave(text, marks) {
+  const out = [];
+  let pos = 0;
+  for (const m of marks) {
+    const seg = text.slice(pos, m.at).trim();
+    if (seg) out.push({ kind: "gm", text: seg });
+    out.push(m.ev);
+    pos = Math.max(pos, m.at);
+  }
+  const rest = text.slice(pos).trim();
+  if (rest) out.push({ kind: "gm", text: rest });
+  return out;
+}
+
+function mechanicsNote(events) {
+  const lines = events.filter((e) => e.kind !== "gm").map((e) => e.kind === "roll"
+    ? `Roll: ${e.reason}: ${e.notation} = ${e.total}${e.dc != null ? ` vs ${e.dc}, ${e.outcome}` : ""}`
+    : `Sheet: ${e.changes.join("; ")}`);
+  return lines.length ? `\n\n<mechanics>\n${lines.join("\n")}\n</mechanics>` : "";
+}
+
+const bytes = (s) => new TextEncoder().encode(s).length;
+
+// Claude keeps no memory between turns, so each turn sends the rules and as much
+// of the story as fits, newest first, followed by the sheet and the player's action.
+function buildInput(text) {
+  let rules = systemPrompt(campaign.setup) + `
+
+ABOUT THIS APP
+- Your reply is shown straight to the player as the story. Write only narration and dialogue.
+- After each of your turns the app records rolls and sheet changes in <mechanics> tags. Never write those tags yourself.
+${toolsOk ? "" : "- The dice tools are unavailable on this device: decide uncertain outcomes fairly yourself, and say plainly when the character fails or is hurt.\n"}`;
+  const past = [];
+  let used = bytes(rules) + bytes(sheetText(campaign.character)) + bytes(text) + 2000;
+  let trimmed = false;
+  for (let i = campaign.turns.length - 1; i >= 0; i--) {
+    const t = campaign.turns[i];
+    const pair = [{ role: "user", content: t.player || OPENING }, { role: "assistant", content: t.gm || "(The story continues.)" }];
+    const size = bytes(pair[0].content) + bytes(pair[1].content);
+    if (used + size > HISTORY_BUDGET) { trimmed = true; break; }
+    used += size;
+    past.unshift(...pair);
+  }
+  if (trimmed) rules += "- The earliest part of this story has been trimmed to fit. Rely on the notes in the character sheet for older facts, and stay consistent with what follows.\n";
+  return [
+    { role: "user", content: rules },
+    ...past,
+    { role: "user", content: `<character_sheet>\n${sheetText(campaign.character)}\n</character_sheet>\n\n${text}` },
+  ];
+}
+
+const ERRORS = {
+  not_granted: "This page needs your permission to use Claude. Reload the page and choose Allow.",
+  sampling_disabled: "Claude isn't available to this page for your account.",
+  session_expired: "Your Claude sign-in has expired. Sign in again, then reload this page.",
+  refused: "Claude declined to continue this scene. Try a different action.",
+  empty_completion: "The Game Master didn't reply. Try again, perhaps with a simpler action.",
+  prompt_too_large: "The story is too long to send. Please tell Claude in the chat; this needs a fix.",
+  upstream_error: "Couldn't reach Claude. Check your connection and try again.",
+};
+function errorText(e) {
+  if (e?.code === "rate_limited") return e.reason === "usage_limit"
+    ? "You've reached your Claude usage limit for now. Try again later."
+    : "Too many requests at once. Wait a moment and try again.";
+  return ERRORS[e?.code] ?? `Something went wrong (${e?.code ?? e?.message ?? e}). Try again.`;
+}
+
+async function takeTurn(text, { opening = false } = {}) {
+  if (busy || !campaign) return;
+  setBusy(true);
+  $("#btn-begin")?.closest(".entry").remove();
+  const box = document.createElement("div");
+  $("#log").append(box);
+  const character = structuredClone(campaign.character);
+  const marks = [];
+  let full = "";
+  const player = opening ? null : text;
+  const draw = () => {
+    box.innerHTML = (player ? entryHtml({ kind: "player", text: player }) : "")
+      + interleave(full, marks).map(entryHtml).join("")
+      + `<div class="entry thinking">The Game Master is ${full ? "writing" : "thinking"}</div>`;
+    scrollDown();
+  };
+  draw();
+
+  const tools = [
+    {
+      name: "roll_dice", description: TOOLS[0].description, inputSchema: TOOLS[0].input_schema,
+      execute(input) {
+        if (!validRoll(input)) throw new Error("Invalid input: notation and reason are required.");
+        const r = rollDice(input.notation, input.advantage ?? "none");
+        if (!r) throw new Error(`Invalid dice notation: ${input.notation}`);
+        const dc = input.dc;
+        const outcome = dc === undefined ? undefined : r.total >= dc ? "success" : "failure";
+        marks.push({ at: full.length, ev: { kind: "roll", reason: String(input.reason), ...r, dc, outcome, advantage: input.advantage } });
+        draw();
+        return { total: r.total, dice: r.dice, dc, outcome };
+      },
+    },
+    {
+      name: "update_character", description: TOOLS[1].description, inputSchema: TOOLS[1].input_schema,
+      execute(input) {
+        if (!validUpdate(input)) throw new Error("Invalid input. Check the parameter types.");
+        const changes = applyUpdate(character, input);
+        if (changes.length) marks.push({ at: full.length, ev: { kind: "change", changes } });
+        $("#sheet").innerHTML = sheetHtml(character);
+        draw();
+        return `Updated. Sheet now:\n${sheetText(character)}`;
+      },
+    },
+  ];
+
+  abort = new AbortController();
+  try {
+    const res = await sample(buildInput(text), {
+      signal: abort.signal,
+      onText: ({ text: t }) => { full = t; draw(); },
+      ...(toolsOk ? { tools } : { cache: false }),
+      modelTier: settings.tier,
+      effort: settings.effort,
+    });
+    full = res.text;
+    const events = interleave(full, marks);
+    if (res.truncated) events.push({ kind: "notice", text: "The Game Master was cut off mid-reply." });
+    const turn = {
+      n: campaign.turns.length, player, events,
+      gm: full + mechanicsNote(events),
+      characterBefore: campaign.character, at: Date.now(),
+    };
+    campaign.turns.push(turn);
+    campaign.character = character;
+    box.innerHTML = turnEntries(turn).map(entryHtml).join("");
+    try {
+      await store.addTurn(campaign, turn);
+      await store.saveMeta(campaign);
+    } catch (e) {
+      box.insertAdjacentHTML("beforeend", entryHtml({ kind: "notice", text: `This turn couldn't be saved (${e?.code ?? "error"}). It will be lost if you leave.` }));
+    }
+  } catch (e) {
+    // Nothing is kept: the story and sheet go back to how they were, and the player gets their text back.
+    box.remove();
+    $("#sheet").innerHTML = sheetHtml(campaign.character);
+    if (!opening) $("#action").value = text;
+    if (e?.code !== "cancelled") {
+      $("#log").insertAdjacentHTML("beforeend", entryHtml({ kind: "notice", text: errorText(e) }));
+      if (opening) {
+        $("#log").insertAdjacentHTML("beforeend", `<div class="entry"><button class="primary" id="btn-begin">Try starting the adventure again</button></div>`);
+        $("#btn-begin").addEventListener("click", () => takeTurn(OPENING, { opening: true }));
+      }
+    }
+    console.error(e);
+  } finally {
+    abort = null;
+    setBusy(false);
+    scrollDown();
+  }
+}
+
+$("#action-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const text = $("#action").value.trim();
+  if (!text || busy) return;
+  $("#action").value = "";
+  takeTurn(text);
+});
+$("#action").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#action-form").requestSubmit(); }
+});
+$("#btn-stop").addEventListener("click", () => abort?.abort());
+
+$("#btn-undo").addEventListener("click", async () => {
+  const t = campaign?.turns.at(-1);
+  if (!t || busy) return;
+  setBusy(true);
+  try {
+    await store.removeTurn(campaign, t);
+    campaign.turns.pop();
+    campaign.character = t.characterBefore;
+    await store.saveMeta(campaign);
+  } catch {
+    $("#log").insertAdjacentHTML("beforeend", entryHtml({ kind: "notice", text: "Couldn't undo just now. Try again." }));
+    return setBusy(false);
+  }
+  openCampaign(campaign);
+  if (t.player) $("#action").value = t.player;
+});
+
+$("#btn-home").addEventListener("click", () => { if (!busy) renderHome(); });
+
+// ---------- settings ----------
+$("#btn-settings").addEventListener("click", () => {
+  $("#set-tier").value = settings.tier;
+  $("#set-effort").value = settings.effort;
+  $("#settings").returnValue = "";
+  $("#settings").showModal();
+});
+$("#settings").addEventListener("close", () => {
+  if ($("#settings").returnValue !== "save") return;
+  settings = { tier: $("#set-tier").value, effort: $("#set-effort").value };
+  try { localStorage.setItem("ai-adventure.claude-settings", JSON.stringify(settings)); } catch {}
+});
+
+start();

@@ -1,9 +1,9 @@
-import { CLASSES, STATS, mod, fmtMod, rollAbilityScores, makeCharacter } from "./rules.js";
+import { CLASSES, rollAbilityScores, makeCharacter } from "./rules.js";
+import { esc, paragraphs, entryHtml, sheetHtml, statsHtml } from "./ui.js";
 import { MODELS, DEFAULT_MODEL, playTurn } from "./gm.js";
 import { listCampaigns, getCampaign, saveCampaign, deleteCampaign, loadSettings, saveSettings } from "./storage.js";
 
 const $ = (sel) => document.querySelector(sel);
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 let settings = { model: DEFAULT_MODEL, effort: "medium", apiKey: "", ...loadSettings() };
 let campaign = null;      // the campaign being played
@@ -89,8 +89,7 @@ $("#import-file").addEventListener("change", async (e) => {
 $("#cls-select").innerHTML = Object.keys(CLASSES).map((c) => `<option>${c}</option>`).join("");
 
 function renderNewStats() {
-  $("#stats-grid").innerHTML = STATS.map((s, i) =>
-    `<div class="stat"><small>${s}</small><b>${newScores[i]}</b><small>${fmtMod(mod(newScores[i]))}</small></div>`).join("");
+  $("#stats-grid").innerHTML = statsHtml(newScores);
 }
 $("#btn-reroll").addEventListener("click", () => { newScores = rollAbilityScores(); renderNewStats(); });
 $("#btn-new").addEventListener("click", () => { $("#new-form").reset(); newScores = rollAbilityScores(); renderNewStats(); show("new"); });
@@ -124,29 +123,6 @@ function openCampaign(c) {
   $("#action").focus();
 }
 
-function paragraphs(text) {
-  return esc(text.trim())
-    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-    .replace(/(^|[^*])\*(?!\s)(.+?)\*/g, "$1<em>$2</em>")
-    .split(/\n{2,}/).map((p) => `<p>${p.replace(/\n/g, "<br>")}</p>`).join("");
-}
-
-function entryHtml(ev) {
-  switch (ev.kind) {
-    case "player": return `<div class="entry player">${paragraphs(ev.text)}</div>`;
-    case "gm": return `<div class="entry gm">${paragraphs(ev.text)}</div>`;
-    case "roll": {
-      const adv = ev.advantage && ev.advantage !== "none" ? ` with ${ev.advantage} (dropped ${ev.dropped})` : "";
-      const vs = ev.dc !== undefined ? ` vs ${ev.dc}: <strong>${ev.outcome === "success" ? "Success" : "Failure"}</strong>` : "";
-      return `<div class="entry roll">🎲 ${esc(ev.reason)}: ${esc(ev.notation)}${adv} → [${ev.dice.join(", ")}]
-        = <span class="total">${ev.total}</span>${vs}</div>`;
-    }
-    case "change": return `<div class="entry change">📜 ${ev.changes.map(esc).join(" · ")}</div>`;
-    case "notice": return `<div class="entry notice">${esc(ev.text)}</div>`;
-    default: return "";
-  }
-}
-
 function renderLog() {
   $("#log").innerHTML = campaign.log.map(entryHtml).join("");
   scrollDown();
@@ -165,17 +141,7 @@ function appendEntry(html) {
 }
 
 function renderSheet(ch) {
-  const pct = Math.round((100 * ch.hp) / ch.maxHp);
-  $("#sheet").innerHTML = `
-    <h3>${esc(ch.name)}</h3>
-    <div class="sub">Level ${ch.level} ${esc(ch.cls)}${ch.concept ? ` · ${esc(ch.concept)}` : ""}</div>
-    <div>HP <strong>${ch.hp}</strong> / ${ch.maxHp} · AC <strong>${ch.ac}</strong> · Gold <strong>${ch.gold}</strong></div>
-    <div class="hp"><div style="width:${pct}%"></div></div>
-    <div class="stats-grid">${STATS.map((s) =>
-      `<div class="stat"><small>${s}</small><b>${ch.stats[s]}</b><small>${fmtMod(mod(ch.stats[s]))}</small></div>`).join("")}</div>
-    <h4>Inventory</h4>
-    <ul>${ch.inventory.map((i) => `<li>${esc(i)}</li>`).join("") || "<li>Nothing</li>"}</ul>
-    ${ch.notes.length ? `<h4>Notes</h4><ul>${ch.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}`;
+  $("#sheet").innerHTML = sheetHtml(ch);
 }
 
 function setBusy(on) {
