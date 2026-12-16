@@ -35,6 +35,25 @@ The game is a plain web page with no server. You need:
 3. Open **Settings** in the game and paste your API key. It is stored only in that
    browser on that device and sent only to Anthropic.
 
+## Using OpenRouter instead
+
+The standalone version can also use [OpenRouter](https://openrouter.ai), which gives one key
+for many AI models (Claude, GPT, Gemini, DeepSeek, Llama and others).
+
+1. Create a key at openrouter.ai/keys, buy some credit, and give the key a credit limit.
+2. In **Settings**, choose *OpenRouter*, paste the key, and pick a model. The list is
+   fetched live from OpenRouter and shows only models that can use tools, which the game's
+   dice, hit points and spells depend on. The price of each model is shown.
+3. The cost counter uses the actual cost OpenRouter reports.
+
+You can switch between Anthropic and OpenRouter, or between models, in the middle of an
+adventure: the story is saved in one format either way.
+
+Honest caveats: a model's tool use and storytelling vary a lot. Small or cheap models may
+forget to roll, invent results, or lose track of a mystery. Claude models through OpenRouter
+play as they do directly, and are cached to save money on long adventures; other models may
+or may not be cached, depending on the provider.
+
 ## Saves
 
 Campaigns are saved automatically in the browser you play in. They do **not**
@@ -97,6 +116,8 @@ Settings also has a spoiler-protected *Show it* for when you're stuck or finishe
 | `ui.js` | Shared: how the story, dice rolls and character sheet are drawn |
 | `rules.js` | The rules: classes, skills, weapons, spells, features, fair dice (using the browser's cryptographic random numbers) |
 | `engine.js` | Carries out the Game Master's actions: attacks, enemy attacks, checks, spells, rests |
+| `openrouter.js` | Standalone version: talks to OpenRouter instead, translating to and from its format |
+| `turn-error.js` | The error messages a turn can end with |
 | `storage.js` | Saves campaigns in the browser (IndexedDB) |
 | `vendor/anthropic-sdk.js` | The official Anthropic JavaScript SDK, bundled into one file |
 

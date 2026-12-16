@@ -1,11 +1,12 @@
 import { CLASSES, rollAbilityScores, makeCharacter, ensureCharacter } from "./rules.js";
 import { classInfoHtml, esc, paragraphs, entryHtml, sheetHtml, statsHtml } from "./ui.js";
-import { MODELS, DEFAULT_MODEL, playTurn, writeOutline } from "./gm.js";
+import { MODELS, DEFAULT_MODEL, playTurn, writeOutline, isReady } from "./gm.js";
+import { fetchModels, priceLabel } from "./openrouter.js";
 import { listCampaigns, getCampaign, saveCampaign, deleteCampaign, loadSettings, saveSettings } from "./storage.js";
 
 const $ = (sel) => document.querySelector(sel);
 
-let settings = { model: DEFAULT_MODEL, effort: "medium", apiKey: "", ...loadSettings() };
+let settings = { provider: "anthropic", model: DEFAULT_MODEL, effort: "medium", apiKey: "", orKey: "", orModel: "", ...loadSettings() };
 let campaign = null;      // the campaign being played
 let busy = false;
 let abort = null;
@@ -29,7 +30,7 @@ async function renderHome() {
   campaign = null;
   const list = (await listCampaigns()).sort((a, b) => b.updated - a.updated);
   $("#no-campaigns").hidden = list.length > 0;
-  $("#key-warning").hidden = !!settings.apiKey;
+  $("#key-warning").hidden = isReady(settings);
   $("#campaign-list").innerHTML = list.map((c) => `
     <li>
       <div class="grow">
@@ -167,7 +168,7 @@ function setBusy(on) {
 
 // A new adventure: the Game Master prepares the secret outline, then sets the opening scene.
 async function beginAdventure() {
-  if (!settings.apiKey) return openSettings();
+  if (!isReady(settings)) return openSettings();
   $("#btn-begin")?.closest(".entry").remove();
   if (!campaign.secrets.outline) await prepareOutline();
   takeTurn(OPENING, { hidden: true });
@@ -191,7 +192,7 @@ function storyText() {
 // Asks the Game Master to write the hidden outline: for a new adventure, or to fit the story so far.
 async function prepareOutline() {
   if (!campaign || busy) return false;
-  if (!settings.apiKey) { openSettings(); return false; }
+  if (!isReady(settings)) { openSettings(); return false; }
   setBusy(true);
   const c = campaign;
   const midway = c.log.some((e) => e.kind === "gm");
@@ -222,7 +223,7 @@ async function prepareOutline() {
 
 async function takeTurn(text, { hidden = false } = {}) {
   if (busy) return;
-  if (!settings.apiKey) { openSettings(); return; }
+  if (!isReady(settings)) { openSettings(); return; }
   setBusy(true);
   const playerEv = hidden ? null : { kind: "player", text };
   if (playerEv) appendEntry(entryHtml(playerEv));
@@ -333,9 +334,47 @@ $("#btn-outline").addEventListener("click", async () => {
   await prepareOutline();
 });
 
+// OpenRouter: the model list comes from openrouter.ai, so it's always current.
+let orModels = [];
+function showProvider() {
+  const or = $("#set-provider").value === "openrouter";
+  $("#anthropic-settings").hidden = or;
+  $("#openrouter-settings").hidden = !or;
+  if (or && !orModels.length) loadOrModels();
+}
+async function loadOrModels() {
+  $("#or-model-info").textContent = "Loading OpenRouter's model list…";
+  try {
+    orModels = await fetchModels();
+    $("#or-models").innerHTML = orModels.map((m) => `<option value="${esc(m.id)}">${esc(m.name)} · ${esc(priceLabel(m))}</option>`).join("");
+    if (!$("#set-or-model").value) {
+      const pick = orModels.find((m) => m.id.startsWith("anthropic/claude-sonnet")) ?? orModels.find((m) => m.id.startsWith("anthropic/"));
+      if (pick) $("#set-or-model").value = pick.id;
+    }
+  } catch (err) {
+    console.error(err);
+  }
+  describeOrModel();
+}
+function describeOrModel() {
+  const id = $("#set-or-model").value.trim();
+  const m = orModels.find((x) => x.id === id);
+  $("#or-model-info").textContent = !orModels.length
+    ? "The model list couldn't be loaded, but you can type a model ID from openrouter.ai/models."
+    : !id ? `${orModels.length} models can use the game's dice. Type to search, e.g. "claude", "gpt", "gemini".`
+    : m ? `${m.name}: ${priceLabel(m)}. ${m.reasoning ? "Uses the thinking effort below." : "Doesn't use the thinking effort setting."}`
+    : "That model isn't in the list of models that can use the game's dice, so it probably won't work.";
+}
+$("#set-provider").addEventListener("change", showProvider);
+$("#set-or-model").addEventListener("input", describeOrModel);
+
 function openSettings() {
   renderSecrets();
+  $("#set-provider").value = settings.provider === "openrouter" ? "openrouter" : "anthropic";
   $("#set-key").value = settings.apiKey ?? "";
+  $("#set-or-key").value = settings.orKey ?? "";
+  $("#set-or-model").value = settings.orModel ?? "";
+  showProvider();
   $("#set-model").value = settings.model in MODELS ? settings.model : DEFAULT_MODEL;
   $("#set-effort").value = settings.effort ?? "medium";
   $("#btn-export").disabled = !campaign;
@@ -346,10 +385,15 @@ $("#btn-settings").addEventListener("click", openSettings);
 $("#btn-export").addEventListener("click", () => campaign && exportCampaign(campaign));
 $("#settings").addEventListener("close", () => {
   if ($("#settings").returnValue !== "save") return;
-  settings = { apiKey: $("#set-key").value.trim(), model: $("#set-model").value, effort: $("#set-effort").value };
+  settings = {
+    provider: $("#set-provider").value,
+    apiKey: $("#set-key").value.trim(), model: $("#set-model").value,
+    orKey: $("#set-or-key").value.trim(), orModel: $("#set-or-model").value.trim(),
+    effort: $("#set-effort").value,
+  };
   saveSettings(settings);
-  $("#key-warning").hidden = !!settings.apiKey;
-  if (settings.apiKey && campaign && !campaign.log.length && !busy && $("#btn-begin")) beginAdventure();
+  $("#key-warning").hidden = isReady(settings);
+  if (isReady(settings) && campaign && !campaign.log.length && !busy && $("#btn-begin")) beginAdventure();
 });
 
 renderNewStats();

@@ -20,7 +20,7 @@
     <section class="panel narrow">
       <h1>Your campaigns</h1>
       <p class="hint" id="key-warning" hidden>
-        First, open <strong>Settings</strong> and paste your Anthropic API key.
+        First, open <strong>Settings</strong> and add your Anthropic or OpenRouter API key.
       </p>
       <ul id="campaign-list" class="campaign-list"></ul>
       <p class="empty" id="no-campaigns">No campaigns yet. Start one below.</p>
@@ -104,14 +104,34 @@
   <dialog id="settings">
     <form method="dialog" class="panel">
       <h2>Settings</h2>
-      <label>Anthropic API key
-        <input type="password" id="set-key" autocomplete="off" placeholder="sk-ant-...">
+      <label>AI service
+        <select id="set-provider">
+          <option value="anthropic">Anthropic (Claude), with your Anthropic API key</option>
+          <option value="openrouter">OpenRouter: many models with one key</option>
+        </select>
       </label>
-      <p class="hint">Stored only in this browser on this device, and sent only to Anthropic.
-        Get a key at console.anthropic.com, and set a monthly spending limit there.</p>
-      <label>AI model
-        <select id="set-model"></select>
-      </label>
+      <div id="anthropic-settings">
+        <label>Anthropic API key
+          <input type="password" id="set-key" autocomplete="off" placeholder="sk-ant-...">
+        </label>
+        <p class="hint">Stored only in this browser on this device, and sent only to Anthropic.
+          Get a key at console.anthropic.com, and set a monthly spending limit there.</p>
+        <label>AI model
+          <select id="set-model"></select>
+        </label>
+      </div>
+      <div id="openrouter-settings" hidden>
+        <label>OpenRouter API key
+          <input type="password" id="set-or-key" autocomplete="off" placeholder="sk-or-...">
+        </label>
+        <p class="hint">Stored only in this browser on this device, and sent only to OpenRouter.
+          Get a key at openrouter.ai/keys, and give it a credit limit there.</p>
+        <label>AI model (type to search)
+          <input id="set-or-model" list="or-models" autocomplete="off" spellcheck="false" placeholder="e.g. anthropic/claude-…">
+          <datalist id="or-models"></datalist>
+        </label>
+        <p class="hint" id="or-model-info">Loading OpenRouter's model list…</p>
+      </div>
       <label>Thinking effort
         <select id="set-effort">
           <option value="low">Low: fastest and cheapest</option>

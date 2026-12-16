@@ -3,6 +3,13 @@ import Anthropic from "./vendor/anthropic-sdk.js";
 import { sheetText, ensureCharacter } from "./rules.js";
 import { TOOLS, systemPrompt, outlinePrompt } from "./prompt.js";
 import { executeTool } from "./engine.js";
+import { TurnError } from "./turn-error.js";
+import * as openRouter from "./openrouter.js";
+
+export { TurnError };
+
+/** Whether Settings has what the chosen service needs. */
+export const isReady = (s) => s.provider === "openrouter" ? !!(s.orKey && s.orModel) : !!s.apiKey;
 
 // Tool inputs stream as they're written; engine.js validates every input before acting on it.
 const API_TOOLS = TOOLS.map((t) => ({ ...t, eager_input_streaming: true }));
@@ -23,17 +30,17 @@ function priceOf(model, usage) {
     + (usage.cache_creation_input_tokens ?? 0) * p.cacheWrite) / per;
 }
 
-export class TurnError extends Error {
-  constructor(message, kind) { super(message); this.kind = kind; }
-}
-
 /**
  * Plays one turn: sends the player's action, streams the GM's reply,
  * runs any dice or sheet tools, and loops until the GM is done.
  * Nothing is saved here: the caller commits the result only if the turn completes,
  * so a failed or stopped turn leaves the campaign exactly as it was.
  */
-export async function playTurn({ campaign, settings, playerText, signal, ui }) {
+export async function playTurn(args) {
+  return (args.settings.provider === "openrouter" ? openRouter.playTurn : playTurnAnthropic)(args);
+}
+
+async function playTurnAnthropic({ campaign, settings, playerText, signal, ui }) {
   const client = new Anthropic({ apiKey: settings.apiKey, dangerouslyAllowBrowser: true, maxRetries: 2 });
   const model = settings.model in MODELS ? settings.model : DEFAULT_MODEL;
   const character = ensureCharacter(structuredClone(campaign.character));
@@ -125,7 +132,11 @@ function friendlyError(err, signal) {
  * Asks the Game Master to write the adventure's hidden outline, for a new adventure
  * or (given the story so far) to fit an adventure already under way.
  */
-export async function writeOutline({ campaign, settings, storySoFar, signal }) {
+export async function writeOutline(args) {
+  return (args.settings.provider === "openrouter" ? openRouter.writeOutline : writeOutlineAnthropic)(args);
+}
+
+async function writeOutlineAnthropic({ campaign, settings, storySoFar, signal }) {
   const client = new Anthropic({ apiKey: settings.apiKey, dangerouslyAllowBrowser: true, maxRetries: 2 });
   const model = settings.model in MODELS ? settings.model : DEFAULT_MODEL;
   let message;
