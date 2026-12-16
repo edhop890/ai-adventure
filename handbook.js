@@ -1,0 +1,229 @@
+// The Player's Handbook: every rule the game uses, built from the same data as the game itself
+// (rules.js), so the handbook can't drift out of step with the code.
+import { STATS, STAT_NAMES, SKILLS, WEAPONS, SPELLS, CLASSES, FEATURES, fmtMod } from "./rules.js";
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const table = (head, rows) => `<div class="table-wrap"><table><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead>
+<tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
+const list = (xs) => xs.join(", ");
+
+const ABILITY_USES = {
+  STR: "Melee weapon attacks and damage (except finesse weapons, if Dexterity is higher), Athletics, lifting, breaking, grappling.",
+  DEX: "Ranged weapons, finesse weapons (if higher than Strength), Acrobatics, Sleight of Hand, Stealth, dodging traps and blasts. Rogues, Rangers and Bards add it to AC (up to +2).",
+  CON: "Hit points at level 1 and every level gained, and resisting poison, disease and exhaustion.",
+  INT: "Wizards' spells, Arcana, History, Investigation, Nature, Religion.",
+  WIS: "Clerics' and Rangers' spells, Animal Handling, Insight, Medicine, Perception, Survival, resisting charms.",
+  CHA: "Bards' spells, Deception, Intimidation, Performance, Persuasion.",
+};
+
+const SECTIONS = [
+  ["playing", "How play works"],
+  ["abilities", "Abilities"],
+  ["proficiency", "Proficiency bonus"],
+  ["checks", "Checks and saving throws"],
+  ["skills", "Skills"],
+  ["combat", "Combat"],
+  ["weapons", "Weapons"],
+  ["enemies", "Enemies"],
+  ["magic", "Magic"],
+  ["spells", "Spell list"],
+  ["features", "Class features"],
+  ["classes", "Classes"],
+  ["rests", "Hit points, rests and levels"],
+  ["outline", "The Game Master's secret outline"],
+];
+
+export function handbookHtml() {
+  const classesWithSpells = Object.keys(CLASSES).filter((c) => CLASSES[c].casting);
+  const proficientIn = (key) => Object.keys(CLASSES).filter((c) => CLASSES[c].weapons.includes(key));
+  const allClasses = Object.keys(CLASSES).length;
+
+  return `
+<h1>Player's Handbook</h1>
+<p class="lede">Every rule the game uses. The rules run in the app's own code, not in the AI, so the Game Master
+can't fudge a roll or invent a bonus. It names what you're attempting and sets the numbers that belong to the world
+(how hard a task is, an enemy's armour), and the app rolls the dice.</p>
+
+<nav class="toc"><h2>Contents</h2><ol>${SECTIONS.map(([id, t]) => `<li><a href="#hb-${id}">${t}</a></li>`).join("")}</ol></nav>
+
+<section id="hb-playing">
+<h2>How play works</h2>
+<ul>
+  <li>Type what your character does or says. The Game Master describes what happens and stops when you need to decide.</li>
+  <li>When the outcome is uncertain, the Game Master calls for a roll. Every roll appears in the story as a dice card,
+      showing the dice, your bonuses and the target number.</li>
+  <li>Your character sheet updates by itself: hit points, spell slots, gold, items and notes.</li>
+  <li>To speak to the Game Master out of character, put your words in square brackets: <em>[How badly hurt is the ogre?]</em></li>
+  <li><strong>Undo last turn</strong> takes back your last action and everything that followed it, including any dice.</li>
+  <li>Your character can be hurt and can die. The Game Master is told to be a fair referee, not a flatterer.</li>
+</ul>
+</section>
+
+<section id="hb-abilities">
+<h2>Abilities</h2>
+<p>Every character has six ability scores, rolled when you make the character: four six-sided dice, dropping the lowest,
+six times (scores from 3 to 18, usually 10 to 15). Each score gives a <strong>modifier</strong>, which is what gets added to rolls.</p>
+${table(["Score", "Modifier"], [[1], [2, 3], [4, 5], [6, 7], [8, 9], [10, 11], [12, 13], [14, 15], [16, 17], [18, 19], [20]]
+  .map((r) => [r.join("–"), fmtMod(Math.floor((r[0] - 10) / 2))]))}
+<p class="note">The modifier is (score − 10) ÷ 2, rounded down.</p>
+${table(["Ability", "What it's used for"], STATS.map((s) => [`<strong>${STAT_NAMES[s]}</strong> (${s})`, ABILITY_USES[s]]))}
+</section>
+
+<section id="hb-proficiency">
+<h2>Proficiency bonus</h2>
+<p>Things your character is trained in (their class's skills, saving throws and weapons, and their spells) add a
+<strong>proficiency bonus</strong>, which grows with level.</p>
+${table(["Level", "1–4", "5–8", "9–12", "13–16", "17–20"], [["Proficiency bonus", "+2", "+3", "+4", "+5", "+6"]])}
+</section>
+
+<section id="hb-checks">
+<h2>Checks and saving throws</h2>
+<p><strong>Check</strong> = d20 + ability modifier + proficiency bonus (only if trained in that skill or save).
+Meet or beat the difficulty class (DC) to succeed.</p>
+${table(["DC", "Difficulty"], [["10", "Easy"], ["13", "Moderate"], ["15", "Hard"], ["18", "Very hard"], ["20+", "Nearly impossible"]])}
+<ul>
+  <li><strong>Skill checks</strong> use the skill's ability (see below). <strong>Ability checks</strong> use an ability
+      on its own, with no proficiency, for things no skill covers.</li>
+  <li><strong>Saving throws</strong> resist something: a poison (Constitution), a fall or blast (Dexterity),
+      a charm (Wisdom). Each class is trained in two.</li>
+  <li><strong>Advantage:</strong> roll the d20 twice and keep the higher, when circumstances help (the target is unaware,
+      you have time and the right tools). <strong>Disadvantage:</strong> keep the lower (darkness, being restrained).
+      The dice card shows both dice.</li>
+  <li><strong>Bonus dice:</strong> some effects add a die, such as the 1d4 from a Cleric's Blessing.</li>
+  <li>A check doesn't fail automatically on a 1 or succeed on a 20; only attacks do that.</li>
+</ul>
+</section>
+
+<section id="hb-skills">
+<h2>Skills</h2>
+${table(["Skill", "Ability", "Trained by"], Object.entries(SKILLS).map(([sk, ab]) => [sk, STAT_NAMES[ab],
+  list(Object.keys(CLASSES).filter((c) => CLASSES[c].skills.includes(sk))) || "—"]))}
+</section>
+
+<section id="hb-combat">
+<h2>Combat</h2>
+<p>Fights are played turn by turn: you act, then each enemy acts. The Game Master keeps track of enemies' hit points
+and describes how hurt they look rather than giving numbers.</p>
+<h3>Your attacks</h3>
+<p><strong>Attack roll</strong> = d20 + ability modifier + proficiency bonus (if your class is trained with the weapon).
+Meet or beat the target's armour class (AC) to hit.</p>
+<ul>
+  <li><strong>Which ability:</strong> Strength for melee weapons, Dexterity for ranged weapons, and whichever is higher
+      for finesse weapons.</li>
+  <li><strong>Damage</strong> = the weapon's dice + the same ability modifier (at least 1).</li>
+  <li><strong>Natural 20</strong> (the die shows 20): always hits, and is a <strong>critical hit</strong>, which rolls
+      every damage die twice. Bonuses aren't doubled.</li>
+  <li><strong>Natural 1:</strong> always misses.</li>
+  <li><strong>Unarmed strikes:</strong> Strength + proficiency to hit, 1 + Strength modifier damage.</li>
+  <li><strong>Improvised weapons</strong> (anything not on the weapons table): 1d4 damage, with no proficiency bonus.</li>
+  <li>You can only attack with weapons in your inventory.</li>
+</ul>
+<h3>Enemy attacks</h3>
+<p>The enemy rolls d20 + its attack bonus against <strong>your AC</strong>. Natural 20s and 1s work the same way.
+Damage comes straight off your hit points.</p>
+<h3>Armour class</h3>
+<p>Your AC comes from your class's armour (see Classes). Rogues, Rangers and Bards add their Dexterity modifier, up to +2.
+A Wizard's Warding Shield adds +5 against the next attack.</p>
+<h3>At 0 hit points</h3>
+<p>You fall unconscious and are dying. Unless an ally or a lucky turn saves you, the adventure may end, and you choose
+whether to go on with a new character.</p>
+</section>
+
+<section id="hb-weapons">
+<h2>Weapons</h2>
+<p>An item counts as a weapon if its name contains one of these words ("Elven longsword" is a longsword).
+<strong>Finesse</strong> weapons use Strength or Dexterity, whichever is higher.</p>
+${table(["Weapon", "Damage", "Type", "Classes trained with it"], Object.entries(WEAPONS)
+  .sort(([a], [b]) => a.localeCompare(b))
+  .map(([k, w]) => { const p = proficientIn(k); return [cap(k), w.dice, cap(w.type), p.length === allClasses ? "All" : list(p)]; }))}
+</section>
+
+<section id="hb-enemies">
+<h2>Enemies</h2>
+<p>The Game Master decides each enemy's numbers when it appears and is told to keep them consistent. Its guide:</p>
+${table(["Enemy", "AC", "Hit points", "To hit", "Damage", "Saves"], [
+  ["Weak (a wolf, a thug)", 12, 7, "+3", "1d6+1", "+0"],
+  ["Average (a soldier)", 14, 15, "+4", "1d8+2", "+1"],
+  ["Tough (an ogre, a veteran)", 15, 35, "+5", "2d6+3", "+3"],
+  ["A boss", 16, 60, "+6", "2d8+4 (twice a turn)", "+4"],
+])}
+<p class="note">Danger is meant to match your level: early fights should be survivable if you're sensible.</p>
+</section>
+
+<section id="hb-magic">
+<h2>Magic</h2>
+<p>${list(classesWithSpells.map((c) => `${c}s cast with ${STAT_NAMES[CLASSES[c].casting]}`))}.
+Fighters and Rogues have no spells. You can only cast spells on your sheet.</p>
+<ul>
+  <li><strong>Spell attack</strong> = d20 + proficiency bonus + casting modifier, against the target's AC.
+      Natural 20s and 1s work as for weapons.</li>
+  <li><strong>Spell save DC</strong> = 8 + proficiency bonus + casting modifier. The target rolls d20 + its save bonus;
+      if it meets or beats your DC it resists. Some spells still do half damage on a successful save.</li>
+  <li><strong>Healing</strong> = the spell's dice + casting modifier (at least 1).</li>
+  <li><strong>Cantrips</strong> cost nothing and can be cast at will. Damaging cantrips roll twice as many dice from
+      level 5, and three times as many from level 11.</li>
+  <li><strong>Other spells</strong> use one spell slot each. Slots come back after a long rest.</li>
+</ul>
+${table(["Level", ...Array.from({ length: 10 }, (_, i) => i + 1)], [
+  ["Spell slots: Wizard, Cleric, Bard", ...Array.from({ length: 10 }, (_, i) => Math.min(i + 2, 9))],
+  ["Spell slots: Ranger", ...Array.from({ length: 10 }, (_, i) => Math.ceil((i + 1) / 2))],
+])}
+<p class="note">Wizards, Clerics and Bards have level + 1 slots (at most 9); Rangers have half their level, rounded up.</p>
+</section>
+
+<section id="hb-spells">
+<h2>Spell list</h2>
+${classesWithSpells.map((c) => `<h3>${c}</h3>
+${table(["Spell", "Cost", "How it works", "Dice", "Effect"], Object.entries(SPELLS).filter(([, s]) => s.cls === c).map(([name, s]) => [
+  `<strong>${esc(name)}</strong>`,
+  s.cantrip ? "Cantrip" : "1 slot",
+  s.kind === "attack" ? "Spell attack vs AC" : s.kind === "save" ? `${STAT_NAMES[s.save]} save${s.half ? " (half on success)" : ""}` : s.kind === "heal" ? "Healing" : "No roll",
+  s.dice ? `${s.dice}${s.kind === "heal" ? " + modifier" : ""}` : "—",
+  esc(s.desc),
+]))}`).join("")}
+</section>
+
+<section id="hb-features">
+<h2>Class features</h2>
+${table(["Feature", "Class", "Rule"], Object.entries(FEATURES).map(([f, x]) => [
+  `<strong>${f}</strong>`, list(Object.keys(CLASSES).filter((c) => (CLASSES[c].features ?? []).includes(f))),
+  f === "Sneak Attack" ? `${x.desc} Extra damage: 1d6 per two levels, rounded up (1d6 at level 1, 2d6 at 3, 3d6 at 5).` : x.desc,
+]))}
+</section>
+
+<section id="hb-classes">
+<h2>Classes</h2>
+${table(["Class", "Hit die", "Armour (AC)", "Trained skills", "Trained saves", "Magic and features"],
+  Object.entries(CLASSES).map(([n, c]) => [
+    `<strong>${n}</strong>`, `d${c.hitDie}`,
+    `${c.ac}${["Rogue", "Ranger", "Bard"].includes(n) ? " + DEX (up to +2)" : ""}`,
+    list(c.skills), list(c.saves.map((s) => STAT_NAMES[s])),
+    list([...(c.casting ? [`Spells (${STAT_NAMES[c.casting]})`] : []), ...(c.features ?? [])]) || "—",
+  ]))}
+<h3>Starting equipment</h3>
+${table(["Class", "Items", "Gold"], Object.entries(CLASSES).map(([n, c]) => [`<strong>${n}</strong>`, list(c.items), c.gold]))}
+</section>
+
+<section id="hb-rests">
+<h2>Hit points, rests and levels</h2>
+<ul>
+  <li><strong>Starting hit points</strong> = your class's hit die (its highest number) + Constitution modifier.</li>
+  <li><strong>Short rest</strong> (about an hour): regain one roll of your hit die + Constitution modifier (at least 1),
+      and Second Wind comes back.</li>
+  <li><strong>Long rest</strong> (a night's sleep, at most once a day): all hit points, spell slots and features come back.</li>
+  <li><strong>Levelling up:</strong> the Game Master awards levels after major milestones in the story. Each level adds
+      one roll of your hit die + Constitution modifier (at least 1) to your maximum hit points. Proficiency bonus, spell
+      slots, cantrips and Sneak Attack grow as the tables above show.</li>
+  <li>Ask the Game Master for a rest when it makes sense in the story; it decides whether you can rest safely.</li>
+</ul>
+</section>
+
+<section id="hb-outline">
+<h2>The Game Master's secret outline</h2>
+<p>Before an adventure begins, the Game Master privately plans it: the truth behind the mystery, who knows what,
+where the clues are, and how it might end. It consults the outline every turn, and notes new facts it invents, so the
+story stays consistent. You can read it in <strong>Settings</strong> under <em>Show it (spoilers!)</em>, but the game
+is more fun if you don't.</p>
+</section>`;
+}

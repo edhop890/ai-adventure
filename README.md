@@ -70,6 +70,16 @@ makes the repeated part about ten times cheaper. Rough guide for a 100-turn
 evening: around $1–3 on Claude Opus 5.5, less on Sonnet 5.5, pennies on Haiku 5.5.
 You can switch model and thinking effort in Settings at any time.
 
+## The character sheet and the handbook
+
+On a wide screen the character sheet sits beside the story. On a narrow screen (a phone,
+or the Claude side panel), tap **📜 Character** in the top bar to slide it in.
+
+**📖 Handbook** shows the Player's Handbook: every rule the game uses, with tables for
+abilities, skills, weapons, spells, classes and enemies. It is built from the same code that
+runs the rules, so it always matches the game. In the standalone version it opens in a new
+tab (`handbook.html`, which can also be printed); in the Claude page it opens as a panel.
+
 ## How the rules work
 
 The AI only names actions; the app does the maths, so it can't fudge them.
@@ -118,6 +128,8 @@ Settings also has a spoiler-protected *Show it* for when you're stuck or finishe
 | `engine.js` | Carries out the Game Master's actions: attacks, enemy attacks, checks, spells, rests |
 | `openrouter.js` | Standalone version: talks to OpenRouter instead, translating to and from its format |
 | `turn-error.js` | The error messages a turn can end with |
+| `handbook.js`, `handbook.html` | The Player's Handbook, generated from the rules |
+| `panels.js` | The character sheet drawer and the handbook panel |
 | `storage.js` | Saves campaigns in the browser (IndexedDB) |
 | `vendor/anthropic-sdk.js` | The official Anthropic JavaScript SDK, bundled into one file |
 

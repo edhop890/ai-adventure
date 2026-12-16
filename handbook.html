@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Adventure: Player's Handbook</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <span class="brand">⚔️ <span class="brand-text">AI Adventure</span></span>
+    <span class="campaign-title">Player's Handbook</span>
+    <span class="spacer"></span>
+    <button onclick="window.print()">Print</button>
+  </header>
+  <main class="view">
+    <article class="panel handbook narrow-wide" id="handbook-body"></article>
+  </main>
+  <script type="module">
+    import { handbookHtml } from "./handbook.js";
+    document.querySelector("#handbook-body").innerHTML = handbookHtml();
+  </script>
+</body>
+</html>

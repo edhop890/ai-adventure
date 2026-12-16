@@ -8,10 +8,12 @@
 </head>
 <body>
   <header class="topbar">
-    <button class="link brand" id="btn-home" title="Back to your campaigns">⚔️ AI Adventure</button>
+    <button class="link brand" id="btn-home" title="Back to your campaigns">⚔️ <span class="brand-text">AI Adventure</span></button>
     <span class="campaign-title" id="campaign-title"></span>
     <span class="spacer"></span>
     <span class="cost" id="cost" title="Estimated API cost of this campaign so far"></span>
+    <button id="btn-sheet" title="Show your character sheet">📜 Character</button>
+    <a class="button" id="link-handbook" href="handbook.html" target="_blank" rel="noopener" title="Every rule the game uses (opens in a new tab)">📖 Handbook</a>
     <button id="btn-settings">Settings</button>
   </header>
 
@@ -97,7 +99,11 @@
         </div>
       </form>
     </section>
-    <aside class="sheet" id="sheet"></aside>
+    <aside class="sheet" id="sheet-panel" aria-label="Character sheet">
+      <button type="button" class="sheet-close" id="btn-sheet-close">✕ Close</button>
+      <div id="sheet"></div>
+    </aside>
+    <div class="sheet-backdrop" id="sheet-backdrop"></div>
   </main>
 
   <!-- Settings -->
@@ -163,5 +169,6 @@
   </dialog>
 
   <script type="module" src="app.js"></script>
+  <script type="module" src="panels.js"></script>
 </body>
 </html>

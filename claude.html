@@ -9,10 +9,12 @@
 </head>
 <body>
   <header class="topbar">
-    <button class="link brand" id="btn-home" title="Back to your campaigns">⚔️ AI Adventure</button>
+    <button class="link brand" id="btn-home" title="Back to your campaigns">⚔️ <span class="brand-text">AI Adventure</span></button>
     <span class="campaign-title" id="campaign-title"></span>
     <span class="spacer"></span>
-        <button id="btn-settings">Settings</button>
+        <button id="btn-sheet" title="Show your character sheet">📜 Character</button>
+    <button id="btn-handbook" title="Every rule the game uses">📖 Handbook</button>
+    <button id="btn-settings">Settings</button>
   </header>
 
   <!-- Campaign list -->
@@ -92,7 +94,11 @@
         </div>
       </form>
     </section>
-    <aside class="sheet" id="sheet"></aside>
+    <aside class="sheet" id="sheet-panel" aria-label="Character sheet">
+      <button type="button" class="sheet-close" id="btn-sheet-close">✕ Close</button>
+      <div id="sheet"></div>
+    </aside>
+    <div class="sheet-backdrop" id="sheet-backdrop"></div>
   </main>
 
   <!-- Settings -->
@@ -145,5 +151,12 @@
   </dialog>
 
   <script type="module" src="claude-app.js"></script>
+  <script type="module" src="panels.js"></script>
+  <dialog id="handbook" class="wide" aria-label="Player's Handbook">
+    <div class="panel handbook-panel">
+      <div class="handbook-close"><button type="button" id="btn-handbook-close">✕ Close</button></div>
+      <div class="handbook" id="handbook-body"></div>
+    </div>
+  </dialog>
 </body>
 </html>
