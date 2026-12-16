@@ -36,6 +36,7 @@ export const WEAPONS = {
   shortbow:     { dice: "1d6",  type: "ranged" },
   crossbow:     { dice: "1d8",  type: "ranged" },
   sling:        { dice: "1d4",  type: "ranged" },
+  "holy water": { dice: "2d6",  type: "ranged" }, // only harms undead and demons
 };
 const SIMPLE = ["dagger", "quarterstaff", "mace", "spear", "handaxe", "club", "light crossbow", "crossbow", "sling", "shortbow"];
 const ALL_WEAPONS = Object.keys(WEAPONS);
@@ -47,10 +48,28 @@ export const SPELLS = {
   "Flame Burst":      { cls: "Wizard", kind: "save", save: "DEX", dice: "3d6", half: true, desc: "Fire fills a 15-ft cone. Half damage on a successful save." },
   "Sleep Charm":      { cls: "Wizard", kind: "save", save: "WIS", desc: "One creature within 60 ft falls asleep for an hour on a failed save. It wakes early if hurt or shaken awake." },
   "Warding Shield":   { cls: "Wizard", kind: "effect", ward: 5, desc: "A shimmering barrier gives you +5 AC until the end of the current encounter (or a rest)." },
+  "Unseen Hand":      { cls: "Wizard", cantrip: true, kind: "effect", desc: "For a minute, move, lift or carry an object up to 10 lb within 30 ft: pull a lever, fetch a key, open a door from afar." },
+  "Mend":             { cls: "Wizard", cantrip: true, kind: "effect", desc: "Repair one small break: a snapped rope, a torn page, a cracked key." },
+  "Read Any Script":  { cls: "Wizard", kind: "effect", desc: "For an hour, you can read any written language, code or cipher." },
+  "Sense the Arcane": { cls: "Wizard", kind: "effect", desc: "For 10 minutes, sense magic within 30 ft, and your Arcana checks about it have advantage." },
+  "Open Lock":        { cls: "Wizard", kind: "effect", desc: "One lock, bar or seal opens, with a loud click heard 300 ft away." },
+  "Drifting Fall":    { cls: "Wizard", kind: "effect", desc: "Cast as you fall: you and up to four others drift down safely." },
+  "Borrowed Face":    { cls: "Wizard", kind: "effect", desc: "For an hour you look and sound like another person. A suspicious observer can see through it with an Investigation check against your spell save DC." },
+  "Fog Veil":         { cls: "Wizard", kind: "effect", desc: "A 20-ft cloud of fog hides everything in it for 10 minutes. You have advantage on Stealth to slip away." },
+  "Clinging Step":    { cls: "Wizard", kind: "effect", desc: "For 10 minutes you can climb walls and ceilings as easily as walking." },
   "Radiant Flame":    { cls: "Cleric", cantrip: true, kind: "save", save: "DEX", dice: "1d8", desc: "Holy light falls on one creature within 60 ft. No damage on a successful save." },
   "Light":            { cls: "Cleric", cantrip: true, kind: "effect", desc: "An object you touch sheds bright light for an hour." },
   "Healing Touch":    { cls: "Cleric", kind: "heal", dice: "1d8", desc: "Heal a creature you touch." },
   "Blessing":         { cls: "Cleric", kind: "effect", desc: "Up to three allies (you included) add 1d4 to attack rolls and saving throws for a minute." },
+  "Guiding Word":     { cls: "Cleric", cantrip: true, kind: "effect", desc: "A prayer over an ally (or yourself): add 1d4 to one check within the next minute." },
+  "Steady the Dying": { cls: "Cleric", cantrip: true, kind: "effect", revive: true, desc: "A prayer over a creature at 0 hit points: it stops dying and wakes with 1 hit point." },
+  "Sanctuary":        { cls: "Cleric", kind: "effect", desc: "For a minute, anyone who tries to attack the protected creature must first succeed on a Wisdom save against your spell save DC, or choose another target. It ends if the protected creature attacks." },
+  "Cleansing Prayer": { cls: "Cleric", kind: "effect", desc: "End one poison, disease, or condition such as blindness or deafness, on a creature you touch." },
+  "Bless Water":      { cls: "Cleric", kind: "effect", item: "Holy water (flask)", desc: "Bless a flask of water. Thrown, it deals 2d6 damage to undead and demons, and does nothing to anything else." },
+  "Hallowed Ground":  { cls: "Cleric", kind: "effect", desc: "For an hour, undead and demons can't willingly enter a 10-ft circle around where you pray: a safe place to rest." },
+  "Sense the Unholy": { cls: "Cleric", kind: "effect", desc: "For 10 minutes, sense undead, demons and desecrated places within 30 ft." },
+  "Ward of Truth":    { cls: "Cleric", kind: "save", save: "CHA", desc: "For 10 minutes, a creature in a 15-ft circle who fails the save can't deliberately lie. It can still refuse to answer, or choose its words carefully." },
+  "Prayer for Counsel": { cls: "Cleric", kind: "effect", desc: "Once a day, ask whether a course of action will lead to good or to harm. The answer comes as a word or an image, a hint rather than the whole truth." },
   "Mocking Word":     { cls: "Bard", cantrip: true, kind: "save", save: "WIS", dice: "1d4", desc: "A cutting insult laced with magic. On a failed save the target also has disadvantage on its next attack." },
   "Minor Illusion":   { cls: "Bard", cantrip: true, kind: "effect", desc: "Create a sound or a small still image for a minute." },
   "Healing Song":     { cls: "Bard", kind: "heal", dice: "1d6", desc: "A few notes heal a creature you can see within 60 ft." },
@@ -70,7 +89,7 @@ export const CLASSES = {
     skills: ["Arcana", "History", "Investigation"], saves: ["INT", "WIS"], weapons: ["dagger", "quarterstaff", "sling", "light crossbow", "crossbow", "club"],
     casting: "INT", slots: "full" },
   Cleric:  { hitDie: 8, ac: 16, items: ["Mace", "Shield", "Scale mail", "Holy symbol", "Prayer book", "Healer's kit"], gold: 12,
-    skills: ["Religion", "Medicine", "Insight"], saves: ["WIS", "CHA"], weapons: SIMPLE,
+    skills: ["Religion", "Medicine", "Insight"], saves: ["WIS", "CHA"], weapons: [...SIMPLE, "holy water"],
     casting: "WIS", slots: "full" },
   Ranger:  { hitDie: 10, ac: 14, items: ["Longbow", "Arrows x20", "Short sword", "Leather armour", "Hunting trap", "Bedroll"], gold: 12,
     skills: ["Survival", "Perception", "Nature", "Stealth"], saves: ["STR", "DEX"], weapons: ALL_WEAPONS,
@@ -165,7 +184,7 @@ export function ensureCharacter(ch) {
   const c = CLASSES[ch.cls] ?? CLASSES.Fighter;
   ch.skills ??= [...c.skills];
   ch.saves ??= [...c.saves];
-  ch.spells ??= classSpells(ch.cls);
+  ch.spells = [...new Set([...(ch.spells ?? []), ...classSpells(ch.cls)])]; // every spell of their class, new ones included
   ch.features ??= [...(c.features ?? [])];
   ch.slotsUsed ??= 0;
   ch.featuresUsed ??= {};

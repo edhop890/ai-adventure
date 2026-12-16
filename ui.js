@@ -49,7 +49,7 @@ export function sheetHtml(ch) {
     const trained = ch.skills.includes(s);
     return `<li class="${trained ? "trained" : ""}" title="${STAT_NAMES[SKILLS[s]]}${trained ? ", trained" : ""}">${trained ? "●" : "○"} ${esc(s)} <span class="num">${fmtMod(skillBonus(ch, s))}</span></li>`;
   }).join("");
-  const spells = ch.spells.map((s) => `<li title="${esc(SPELLS[s]?.desc ?? "")}">${esc(s)}${SPELLS[s]?.cantrip ? " <small>(cantrip)</small>" : ""}<div class="desc">${esc(SPELLS[s]?.desc ?? "")}</div></li>`).join("");
+  const spells = ch.spells.map((s) => `<li><details><summary>${esc(s)}${SPELLS[s]?.cantrip ? " <small>(cantrip)</small>" : ""}</summary><div class="desc">${esc(SPELLS[s]?.desc ?? "")}</div></details></li>`).join("");
   const features = ch.features.map((f) => `<li title="${esc(FEATURES[f]?.desc ?? "")}">${esc(f === "Sneak Attack" ? `Sneak Attack (${sneakDice(ch)})` : f)}${ch.featuresUsed?.[f] ? " <small>(used)</small>" : ""}<div class="desc">${esc(FEATURES[f]?.desc ?? "")}</div></li>`).join("");
   return `
     <h3>${esc(ch.name)}</h3>

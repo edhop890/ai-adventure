@@ -154,7 +154,8 @@ ${table(["Enemy", "AC", "Hit points", "To hit", "Damage", "Saves"], [
 <section id="hb-magic">
 <h2>Magic</h2>
 <p>${list(classesWithSpells.map((c) => `${c}s cast with ${STAT_NAMES[CLASSES[c].casting]}`))}.
-Fighters and Rogues have no spells. You can only cast spells on your sheet.</p>
+Fighters and Rogues have no spells. You can only cast spells on your sheet.
+A cleric's spells are prayers: the Game Master describes them as answered, not commanded.</p>
 <ul>
   <li><strong>Spell attack</strong> = d20 + proficiency bonus + casting modifier, against the target's AC.
       Natural 20s and 1s work as for weapons.</li>

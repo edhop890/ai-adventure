@@ -113,6 +113,9 @@ h1, h2 { font-weight: normal; margin: .2em 0 .6em; }
 .sheet .slots small { color: var(--muted); margin-left: .4em; }
 .sheet details { margin: .5em 0; }
 .sheet summary { cursor: pointer; color: var(--muted); }
+.sheet .spells details { margin: .15em 0; }
+.sheet .spells summary { color: var(--ink); }
+.sheet .spells .desc { margin: .1em 0 .3em 1em; }
 
 /* Character sheet: always beside the story on wide screens; a drawer on narrow ones. */
 .sheet { max-height: calc(100vh - 5em); overflow-y: auto; }

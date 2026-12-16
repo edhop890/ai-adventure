@@ -199,8 +199,14 @@ function useAbility(ch, input) {
     if (self) changes.push(hpChange(ch, amount));
     Object.assign(result, { healed: amount, target: self ? ch.name : target });
   } else {
+    if (s.item) { ch.inventory.push(s.item); changes.push(`Gained: ${s.item}`); }
+    if (s.revive) {
+      const self = !target || /^(self|me|myself)$/i.test(target) || target.toLowerCase() === ch.name.toLowerCase();
+      if (self && ch.hp === 0) changes.push(hpChange(ch, 1));
+      else result.effect = `${s.desc} If ${target ?? "the target"} is at 0 hit points, they now have 1.`;
+    }
     if (s.ward) { ch.ward = s.ward; changes.push(`Warding Shield: +${s.ward} AC until this encounter ends`); }
-    result.effect = s.desc;
+    result.effect ??= s.desc;
     events.push({ kind: "change", changes: [`✨ ${label}`] });
   }
   if (changes.length) events.push({ kind: "change", changes });
