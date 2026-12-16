@@ -111,8 +111,7 @@ function enemyAttack(ch, input) {
   const damage = dice(input.damage, "damage");
   if (!damage) throw new Error("damage is required, as dice notation such as 1d6+2.");
   const ward = ch.ward || 0;
-  const ac = ch.ac + ward;
-  ch.ward = 0;
+  const ac = ch.ac + ward; // Warding Shield lasts the whole encounter
   const r = rollDice(`1d20${bonus ? fmtMod(bonus) : ""}`, adv(input.advantage));
   const crit = r.natural === 20;
   const hit = crit || (r.natural !== 1 && r.total >= ac);
@@ -200,7 +199,7 @@ function useAbility(ch, input) {
     if (self) changes.push(hpChange(ch, amount));
     Object.assign(result, { healed: amount, target: self ? ch.name : target });
   } else {
-    if (s.ward) { ch.ward = s.ward; changes.push(`Warding Shield: +${s.ward} AC against the next attack`); }
+    if (s.ward) { ch.ward = s.ward; changes.push(`Warding Shield: +${s.ward} AC until this encounter ends`); }
     result.effect = s.desc;
     events.push({ kind: "change", changes: [`✨ ${label}`] });
   }
@@ -227,6 +226,7 @@ function updateCharacter(ch, input) {
     note: str(input.note, "note", { optional: true }),
     add_items: input.add_items === undefined ? undefined : [].concat(input.add_items).map(String),
     remove_items: input.remove_items === undefined ? undefined : [].concat(input.remove_items).map(String),
+    end_encounter: input.end_encounter === true,
     rest: input.rest === undefined ? undefined : ["short", "long"].includes(input.rest) ? input.rest : (() => { throw new Error("rest must be short or long."); })(),
   };
   const changes = applyUpdate(ch, u);

@@ -45,8 +45,8 @@ export const SPELLS = {
   "Arcane Bolt":      { cls: "Wizard", cantrip: true, kind: "attack", dice: "1d10", desc: "A dart of force at one target within 120 ft." },
   "Spark":            { cls: "Wizard", cantrip: true, kind: "effect", desc: "Light a candle, torch or small fire, or make an object glow for an hour." },
   "Flame Burst":      { cls: "Wizard", kind: "save", save: "DEX", dice: "3d6", half: true, desc: "Fire fills a 15-ft cone. Half damage on a successful save." },
-  "Sleep Charm":      { cls: "Wizard", kind: "save", save: "WIS", desc: "One creature within 60 ft falls asleep for a minute on a failed save, until hurt or shaken." },
-  "Warding Shield":   { cls: "Wizard", kind: "effect", ward: 5, desc: "A shimmering barrier gives +5 AC against the next attack on you." },
+  "Sleep Charm":      { cls: "Wizard", kind: "save", save: "WIS", desc: "One creature within 60 ft falls asleep for an hour on a failed save. It wakes early if hurt or shaken awake." },
+  "Warding Shield":   { cls: "Wizard", kind: "effect", ward: 5, desc: "A shimmering barrier gives you +5 AC until the end of the current encounter (or a rest)." },
   "Radiant Flame":    { cls: "Cleric", cantrip: true, kind: "save", save: "DEX", dice: "1d8", desc: "Holy light falls on one creature within 60 ft. No damage on a successful save." },
   "Light":            { cls: "Cleric", cantrip: true, kind: "effect", desc: "An object you touch sheds bright light for an hour." },
   "Healing Touch":    { cls: "Cleric", kind: "heal", dice: "1d8", desc: "Heal a creature you touch." },
@@ -254,11 +254,16 @@ export function applyUpdate(ch, u) {
       changes.push(`Level ${ch.level}! Max HP +${gain}`);
     }
   }
+  if (u.end_encounter && ch.ward) {
+    ch.ward = 0;
+    changes.push("The encounter is over: Warding Shield fades");
+  }
   if (u.rest === "short") {
     const before = ch.hp;
     const heal = Math.max(1, d(CLASSES[ch.cls].hitDie) + mod(ch.stats.CON));
     ch.hp = Math.min(ch.maxHp, ch.hp + heal);
     ch.featuresUsed = {};
+    ch.ward = 0;
     changes.push(`Short rest: HP ${before} → ${ch.hp}${ch.features.includes("Second Wind") ? ", Second Wind ready" : ""}`);
   } else if (u.rest === "long") {
     ch.hp = ch.maxHp; ch.slotsUsed = 0; ch.featuresUsed = {}; ch.ward = 0;
@@ -280,7 +285,7 @@ export function sheetText(ch) {
   const features = ch.features.map((f) => f === "Sneak Attack" ? `Sneak Attack (${sneakDice(ch)})` : `${f}${ch.featuresUsed[f] ? " (used)" : ""}`).join(", ");
   return [
     `${ch.name}, level ${ch.level} ${ch.cls}${ch.concept ? ` (${ch.concept})` : ""}`,
-    `HP ${ch.hp}/${ch.maxHp}, AC ${ch.ac}${ch.ward ? ` (+${ch.ward} ward against the next attack)` : ""}, gold ${ch.gold}, proficiency bonus ${fmtMod(p)}`,
+    `HP ${ch.hp}/${ch.maxHp}, AC ${ch.ac}${ch.ward ? ` (+${ch.ward} Warding Shield until this encounter ends)` : ""}, gold ${ch.gold}, proficiency bonus ${fmtMod(p)}`,
     `Abilities: ${stats}`,
     `Trained skills: ${ch.skills.map((s) => `${s} ${fmtMod(skillBonus(ch, s))}`).join(", ")}. Trained saving throws: ${ch.saves.join(", ")}`,
     `Attacks: ${attacks}`,

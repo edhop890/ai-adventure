@@ -103,7 +103,7 @@ export const TOOLS = [
     description:
       "Change the player character's sheet for anything the other tools don't: damage from traps or falls, healing from potions, gold, items gained or lost, " +
       "levelling up after major milestones, notes worth keeping (a quest, a name, a promise), and rests (short: an hour; long: a night's sleep, at most once a day). " +
-      "Rests restore hit points, spell slots and features.",
+      "Rests restore hit points, spell slots and features. When a fight or other encounter ends and the sheet shows a Warding Shield, set end_encounter.",
     input_schema: {
       type: "object",
       properties: {
@@ -114,6 +114,7 @@ export const TOOLS = [
         note: { type: "string", description: "A short note to keep on the sheet, e.g. 'Owes the miller a favour'." },
         level_up: { type: "integer", description: "Number of levels gained (normally 1)." },
         rest: { type: "string", enum: ["short", "long"] },
+        end_encounter: { type: "boolean", description: "Set true when a fight or other encounter is over, to end effects that last an encounter, such as Warding Shield." },
       },
       additionalProperties: false,
     },

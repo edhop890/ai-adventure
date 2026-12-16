@@ -124,7 +124,7 @@ Meet or beat the target's armour class (AC) to hit.</p>
 Damage comes straight off your hit points.</p>
 <h3>Armour class</h3>
 <p>Your AC comes from your class's armour (see Classes). Rogues, Rangers and Bards add their Dexterity modifier, up to +2.
-A Wizard's Warding Shield adds +5 against the next attack.</p>
+A Wizard's Warding Shield adds +5 to your AC until the encounter ends (the Game Master ends it when the fight is over) or you rest.</p>
 <h3>At 0 hit points</h3>
 <p>You fall unconscious and are dying. Unless an ally or a lucky turn saves you, the adventure may end, and you choose
 whether to go on with a new character.</p>
