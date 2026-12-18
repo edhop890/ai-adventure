@@ -5,7 +5,7 @@
 import {
   STATS, STAT_NAMES, SKILLS, SPELLS, CLASSES, mod, fmtMod, profBonus, rollDice, parseDice,
   attackStats, sneakDice, castMod, spellDc, spellAttack, spellDice, slotsMax, applyUpdate,
-  sheetText, ensureCharacter,
+  sheetText, ensureCharacter, luckLeft,
 } from "./rules.js";
 
 const ADV = ["none", "advantage", "disadvantage"];
@@ -25,6 +25,20 @@ const dice = (v, field) => {
   if (!parseDice(v)) throw new Error(`${field} must be dice notation such as 1d6 or 2d4+1.`);
   return String(v);
 };
+// Luck: the player spends a point to tilt one roll their way. Their own roll goes from
+// disadvantage to plain, or plain to advantage; an enemy's attack on them goes the other way.
+// A point isn't spent when the roll is already as good as luck could make it.
+function withLuck(ch, input, base, { enemy = false } = {}) {
+  if (input.luck !== true) return { adv: base, spent: false };
+  const better = enemy
+    ? { advantage: "none", none: "disadvantage", disadvantage: "disadvantage" }
+    : { disadvantage: "none", none: "advantage", advantage: "advantage" };
+  if (better[base] === base) return { adv: base, spent: false };
+  ch.luckUsed = (ch.luckUsed ?? 0) + 1;
+  return { adv: better[base], spent: true };
+}
+const luckNote = (ch, L) => (L.spent ? `, 🍀 luck point spent (${luckLeft(ch)} left)` : "");
+
 const findName = (list, name) => list.find((x) => x.toLowerCase() === String(name).trim().toLowerCase());
 
 function hpChange(ch, delta) {
@@ -56,12 +70,13 @@ function check(ch, input) {
 
   const bonus = mod(ch.stats[ability]) + prof;
   const notation = `1d20${bonus ? fmtMod(bonus) : ""}${bonusDice ? `+${bonusDice}` : ""}`;
-  const r = rollDice(notation, adv(input.advantage));
+  const L = withLuck(ch, input, adv(input.advantage));
+  const r = rollDice(notation, L.adv);
   const outcome = dc === undefined ? undefined : r.total >= dc ? "success" : "failure";
-  const detail = `${ability} ${fmtMod(mod(ch.stats[ability]))}${prof ? `, trained ${fmtMod(prof)}` : ""}${bonusDice ? `, ${bonusDice}` : ""}`;
+  const detail = `${ability} ${fmtMod(mod(ch.stats[ability]))}${prof ? `, trained ${fmtMod(prof)}` : ""}${bonusDice ? `, ${bonusDice}` : ""}${luckNote(ch, L)}`;
   return {
-    result: { total: r.total, natural_d20: r.natural, dc, outcome },
-    events: [{ kind: "roll", reason: `${str(input.reason, "reason", { optional: true }) ?? `${ch.name}: ${label}`}`, ...r, dc, outcome, advantage: input.advantage, detail }],
+    result: { total: r.total, natural_d20: r.natural, dc, outcome, ...(L.spent ? { luck_left: luckLeft(ch) } : {}) },
+    events: [{ kind: "roll", reason: `${str(input.reason, "reason", { optional: true }) ?? `${ch.name}: ${label}`}`, ...r, dc, outcome, advantage: L.adv, detail }],
   };
 }
 
@@ -79,13 +94,14 @@ function attack(ch, input) {
     ? { ability: "STR", abil: mod(ch.stats.STR), prof: profBonus(ch.level), toHit: mod(ch.stats.STR) + profBonus(ch.level), dice: "1", type: "melee" }
     : attackStats(ch, item);
   const notation = `1d20${a.toHit ? fmtMod(a.toHit) : ""}${bonusDice ? `+${bonusDice}` : ""}`;
-  const r = rollDice(notation, adv(input.advantage));
+  const L = withLuck(ch, input, adv(input.advantage));
+  const r = rollDice(notation, L.adv);
   const crit = r.natural === 20;
   const hit = crit || (r.natural !== 1 && r.total >= ac);
   const detail = `${a.ability} ${fmtMod(a.abil)}${a.prof ? `, proficiency ${fmtMod(a.prof)}` : ", not proficient"}${a.improvised ? ", improvised weapon" : ""}${bonusDice ? `, ${bonusDice}` : ""}`
-    + (crit ? ", natural 20: critical hit!" : r.natural === 1 ? ", natural 1: automatic miss" : "");
-  const ev = { kind: "roll", reason: `${ch.name} attacks ${target} with ${item}`, ...r, dc: ac, dcLabel: "AC", outcome: hit ? "hit" : "miss", advantage: input.advantage, detail };
-  const result = { hit, critical: crit, attack_total: r.total, natural_d20: r.natural };
+    + (crit ? ", natural 20: critical hit!" : r.natural === 1 ? ", natural 1: automatic miss" : "") + luckNote(ch, L);
+  const ev = { kind: "roll", reason: `${ch.name} attacks ${target} with ${item}`, ...r, dc: ac, dcLabel: "AC", outcome: hit ? "hit" : "miss", advantage: L.adv, detail };
+  const result = { hit, critical: crit, attack_total: r.total, natural_d20: r.natural, ...(L.spent ? { luck_left: luckLeft(ch) } : {}) };
 
   if (hit) {
     let dmgNotation = a.dice + (a.abil ? fmtMod(a.abil) : "");
@@ -105,18 +121,19 @@ function attack(ch, input) {
   return { result, events: [ev] };
 }
 
-function enemyAttack(ch, input) {
+function enemyAttack(ch, input, ctx) {
   const attacker = str(input.attacker, "attacker");
   const bonus = int(input.attack_bonus, "attack_bonus", { min: -5, max: 20 });
   const damage = dice(input.damage, "damage");
   if (!damage) throw new Error("damage is required, as dice notation such as 1d6+2.");
   const ward = ch.ward || 0;
   const ac = ch.ac + ward; // Warding Shield lasts the whole encounter
-  const r = rollDice(`1d20${bonus ? fmtMod(bonus) : ""}`, adv(input.advantage));
+  const L = withLuck(ch, input, adv(input.advantage), { enemy: true });
+  const r = rollDice(`1d20${bonus ? fmtMod(bonus) : ""}`, L.adv);
   const crit = r.natural === 20;
   const hit = crit || (r.natural !== 1 && r.total >= ac);
-  const ev = { kind: "roll", reason: `${attacker} attacks ${ch.name}${input.reason ? ` (${String(input.reason).slice(0, 80)})` : ""}`, ...r, dc: ac, dcLabel: "AC", outcome: hit ? "hit" : "miss", advantage: input.advantage,
-    detail: `${ch.name}'s AC ${ch.ac}${ward ? ` +${ward} Warding Shield` : ""}${crit ? ", natural 20: critical hit!" : ""}` };
+  const ev = { kind: "roll", reason: `${attacker} attacks ${ch.name}${input.reason ? ` (${String(input.reason).slice(0, 80)})` : ""}`, ...r, dc: ac, dcLabel: "AC", outcome: hit ? "hit" : "miss", advantage: L.adv,
+    detail: `${ch.name}'s AC ${ch.ac}${ward ? ` +${ward} Warding Shield` : ""}${crit ? ", natural 20: critical hit!" : ""}${luckNote(ch, L)}` };
   const events = [ev];
   const result = { hit, critical: crit, attack_total: r.total, player_ac: ac };
   if (hit) {
@@ -127,7 +144,11 @@ function enemyAttack(ch, input) {
     result.damage = dmg.total;
   }
   result.player_hp = `${ch.hp}/${ch.maxHp}`;
-  if (ch.hp === 0) result.player_status = "at 0 HP: unconscious and dying";
+  if (ch.hp === 0) {
+    result.player_status = ctx?.difficulty === "hard"
+      ? "at 0 HP: unconscious and dying"
+      : "at 0 HP: defeated, not dead. They drop, and the fight is lost: they wake captured, robbed, left for dead or rescued. Make it a real setback, then set HP to at least 1 with update_character";
+  }
   return { result, events };
 }
 
@@ -167,11 +188,12 @@ function useAbility(ch, input) {
 
   if (s.kind === "attack") {
     const ac = int(input.target_ac, "target_ac", { min: 1, max: 30 });
-    const r = rollDice(`1d20${fmtMod(spellAttack(ch))}`, adv(input.advantage));
+    const L = withLuck(ch, input, adv(input.advantage));
+    const r = rollDice(`1d20${fmtMod(spellAttack(ch))}`, L.adv);
     const crit = r.natural === 20;
     const hit = crit || (r.natural !== 1 && r.total >= ac);
-    const ev = { kind: "roll", reason: label, ...r, dc: ac, dcLabel: "AC", outcome: hit ? "hit" : "miss", advantage: input.advantage,
-      detail: `spell attack: ${ability} ${fmtMod(castMod(ch))}, proficiency ${fmtMod(profBonus(ch.level))}${crit ? ", critical hit!" : ""}` };
+    const ev = { kind: "roll", reason: label, ...r, dc: ac, dcLabel: "AC", outcome: hit ? "hit" : "miss", advantage: L.adv,
+      detail: `spell attack: ${ability} ${fmtMod(castMod(ch))}, proficiency ${fmtMod(profBonus(ch.level))}${crit ? ", critical hit!" : ""}${luckNote(ch, L)}` };
     Object.assign(result, { hit, critical: crit, attack_total: r.total });
     if (hit) { const dmg = rollDice(spellDice(ch, spell), "none", { crit }); ev.damage = { ...dmg, label: crit ? "critical: dice doubled" : "" }; result.damage = dmg.total; }
     events.push(ev);
@@ -249,12 +271,15 @@ function recordSecret(ch, input, ctx) {
 
 const HANDLERS = { check, attack, enemy_attack: enemyAttack, use_ability: useAbility, roll_dice: rollTool, update_character: updateCharacter, record_secret: recordSecret };
 
-// ctx: {secrets: {outline, notes: []}}, this turn's copy of the Game Master's hidden notes.
+// ctx: {secrets: {outline, notes: []}, difficulty}: difficulty is "gentle", "standard" or "hard"; secrets is this turn's copy of the Game Master's hidden notes.
 export function executeTool(name, input, character, ctx) {
   const fn = HANDLERS[name];
   if (!fn) throw new Error(`Unknown tool ${name}.`);
   if (!input || typeof input !== "object") throw new Error("The tool input must be an object.");
   ensureCharacter(character);
+  if (input.luck === true && luckLeft(character) <= 0) {
+    throw new Error(`${character.name} has no luck points left (they come back after a long rest). Make the roll without luck.`);
+  }
   return fn(character, input, ctx);
 }
 

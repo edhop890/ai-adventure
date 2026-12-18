@@ -1,7 +1,7 @@
 // AI Adventure, the version that runs as a page inside Claude.
 // Claude answers through the player's own Claude account (the "sample" capability),
 // and campaigns are saved in the page's private database (the "db" capability).
-import { CLASSES, rollAbilityScores, makeCharacter, sheetText, ensureCharacter } from "./rules.js";
+import { CLASSES, rollAbilityScores, makeCharacter, sheetText, ensureCharacter, difficultyOf, DIFFICULTIES } from "./rules.js";
 import { TOOLS, systemPrompt, outlinePrompt } from "./prompt.js";
 import { scrollToEnd, showStart, showLatestTurn, nudge } from "./scroll.js";
 import { executeTool } from "./engine.js";
@@ -154,8 +154,9 @@ $("#new-form").addEventListener("submit", async (e) => {
     id: crypto.randomUUID(),
     title: `${name}'s adventure`,
     created: Date.now(),
-    setup: { style: f.get("style"), world: custom ? (f.get("extra").trim() || "A setting of the player's choosing") : f.get("world"), extra: custom ? "" : f.get("extra").trim(), names: f.get("names") || "auto" },
-    character: makeCharacter({ name, cls: f.get("cls"), concept: f.get("concept").trim(), scores: newScores }),
+    setup: { style: f.get("style"), world: custom ? (f.get("extra").trim() || "A setting of the player's choosing") : f.get("world"), extra: custom ? "" : f.get("extra").trim(), names: f.get("names") || "auto",
+      difficulty: f.get("difficulty") || "standard", startLevel: Number(f.get("startLevel")) || 1 },
+    character: makeCharacter({ name, cls: f.get("cls"), concept: f.get("concept").trim(), scores: newScores, level: Number(f.get("startLevel")) || 1, difficulty: f.get("difficulty") || "standard" }),
     secrets: { outline: "", notes: [] },
     turns: [],
   };
@@ -169,13 +170,20 @@ function turnEntries(t) {
   return [...(t.player ? [{ kind: "player", text: t.player }] : []), ...t.events];
 }
 
+// Draw the character sheet, with luck points as this adventure's difficulty sets them.
+function renderSheet(ch) {
+  const c = Object.isFrozen(ch) ? structuredClone(ch) : ch; // stored snapshots are read-only
+  ensureCharacter(c, campaign?.setup);
+  $("#sheet").innerHTML = sheetHtml(c);
+}
+
 function openCampaign(c) {
   campaign = c;
-  ensureCharacter(c.character);
+  ensureCharacter(c.character, c.setup);
   c.secrets ??= { outline: "", notes: [] };
   c.secrets.notes ??= [];
   renderTurns();
-  $("#sheet").innerHTML = sheetHtml(c.character);
+  renderSheet(c.character);
   show("play");
   setBusy(false);
   showLatestTurn(); // pick up reading at the start of the last reply
@@ -229,13 +237,13 @@ async function regenerate() {
     campaign.character = alts[current].character;
     campaign.secrets.notes = alts[current].notes;
     renderTurns();
-    $("#sheet").innerHTML = sheetHtml(campaign.character);
+    renderSheet(campaign.character);
   };
   campaign.turns.pop();
   campaign.character = last.characterBefore;
   campaign.secrets.notes = campaign.secrets.notes.slice(0, last.notesBefore ?? campaign.secrets.notes.length);
   renderTurns();
-  $("#sheet").innerHTML = sheetHtml(campaign.character);
+  renderSheet(campaign.character);
   await takeTurn(last.player ?? OPENING, { opening: !last.player, regen: { last, alts, restore } });
 }
 
@@ -247,7 +255,7 @@ async function showVersion(i) {
   campaign.character = v.character;
   campaign.secrets.notes = v.notes;
   renderTurns();
-  $("#sheet").innerHTML = sheetHtml(campaign.character);
+  renderSheet(campaign.character);
   showLatestTurn();
   try {
     await store.addTurn(campaign, t);
@@ -398,7 +406,7 @@ async function takeTurn(text, { opening = false, regen = null } = {}) {
   $("#swipes")?.remove(); // versions are offered again once this turn is done
   const box = document.createElement("div");
   $("#log").append(box);
-  const character = ensureCharacter(structuredClone(campaign.character));
+  const character = ensureCharacter(structuredClone(campaign.character), campaign.setup);
   const secrets = structuredClone(campaign.secrets); // record_secret adds to this turn's copy
   const marks = [];
   let full = "";
@@ -419,9 +427,9 @@ async function takeTurn(text, { opening = false, regen = null } = {}) {
   const tools = TOOLS.slice(0, maxTools).map((t) => ({
     name: t.name, description: t.description, inputSchema: t.input_schema,
     execute(input) {
-      const { result, events } = executeTool(t.name, input, character, { secrets }); // throws: Claude sees the error and corrects itself
+      const { result, events } = executeTool(t.name, input, character, { secrets, difficulty: difficultyOf(campaign.setup) }); // throws: Claude sees the error and corrects itself
       for (const ev of events) marks.push({ at: full.length, ev });
-      $("#sheet").innerHTML = sheetHtml(character);
+      renderSheet(character);
       draw();
       return result;
     },
@@ -472,7 +480,7 @@ async function takeTurn(text, { opening = false, regen = null } = {}) {
     box.remove();
     if (regen) regen.restore();
     else $("#log").insertAdjacentHTML("beforeend", swipeBar());
-    $("#sheet").innerHTML = sheetHtml(campaign.character);
+    renderSheet(campaign.character);
     if (!opening && !regen) $("#action").value = text;
     if (e?.code !== "cancelled") {
       $("#log").insertAdjacentHTML("beforeend", entryHtml({ kind: "notice", text: regen ? `The turn couldn't be written again: ${errorText(e)}` : errorText(e) }));
@@ -545,7 +553,10 @@ $("#btn-outline").addEventListener("click", async () => {
 
 $("#btn-settings").addEventListener("click", () => {
   renderSecrets();
-  if (campaign) { $("#set-names").innerHTML = namesOptionsHtml(campaign.setup); $("#set-names").value = campaign.setup.names ?? "auto"; }
+  if (campaign) {
+    $("#set-names").innerHTML = namesOptionsHtml(campaign.setup); $("#set-names").value = campaign.setup.names ?? "auto";
+    $("#set-difficulty").value = difficultyOf(campaign.setup);
+  }
   $("#set-tier").value = settings.tier;
   $("#set-effort").value = settings.effort;
   $("#settings").returnValue = "";
@@ -555,8 +566,10 @@ $("#settings").addEventListener("close", () => {
   if ($("#settings").returnValue !== "save") return;
   settings = { tier: $("#set-tier").value, effort: $("#set-effort").value };
   try { localStorage.setItem("ai-adventure.claude-settings", JSON.stringify(settings)); } catch {}
-  if (campaign && $("#set-names").value !== (campaign.setup.names ?? "auto")) {
+  if (campaign && ($("#set-names").value !== (campaign.setup.names ?? "auto") || $("#set-difficulty").value !== difficultyOf(campaign.setup))) {
     campaign.setup.names = $("#set-names").value;
+    campaign.setup.difficulty = $("#set-difficulty").value;
+    renderSheet(campaign.character); // luck points follow the difficulty
     store.saveMeta(campaign).catch(() => {});
   }
 });

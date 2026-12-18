@@ -111,6 +111,11 @@ h1, h2 { font-weight: normal; margin: .2em 0 .6em; }
 .sheet .slots span { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--accent); }
 .sheet .slots span.full { background: var(--accent); }
 .sheet .slots small { color: var(--muted); margin-left: .4em; }
+.sheet .luck { display: flex; gap: 2px; align-items: center; margin: .3em 0 .2em; }
+.sheet .luck span { font-size: .95em; filter: grayscale(1); opacity: .35; }
+.sheet .luck span.full { filter: none; opacity: 1; }
+.sheet .luck small { color: var(--muted); margin-left: .4em; }
+#btn-luck[aria-pressed="true"] { background: var(--accent); color: var(--bg); border-color: var(--accent); }
 .sheet details { margin: .5em 0; }
 .sheet summary { cursor: pointer; color: var(--muted); }
 .sheet .spells details { margin: .15em 0; }

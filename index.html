@@ -86,6 +86,28 @@
         </div>
       </fieldset>
 
+      <fieldset>
+        <legend>Challenge</legend>
+        <label>Difficulty
+          <select name="difficulty" class="difficulty-select">
+            <option value="gentle">Gentle: forgiving fights, 4 luck points, defeat is never death</option>
+            <option value="standard" selected>Standard: real danger, 3 luck points, defeat is a setback, not death</option>
+            <option value="hard">Hard: tough fights, 2 luck points, a hero at 0 HP can die</option>
+          </select>
+        </label>
+        <label>Starting level
+          <select name="startLevel">
+            <option value="1">Level 1: a raw beginner</option>
+            <option value="2">Level 2</option>
+            <option value="3" selected>Level 3: a capable adventurer (recommended for solo play)</option>
+            <option value="4">Level 4</option>
+            <option value="5">Level 5: a seasoned hero</option>
+          </select>
+        </label>
+        <p class="hint">You adventure alone, so the Game Master keeps fights to a lone hero's size, and a higher
+          starting level doesn't make the enemies tougher. Spend a luck point (🍀 by the Send button) to tilt one roll your way.</p>
+      </fieldset>
+
       <div class="row">
         <button type="button" id="btn-cancel-new">Cancel</button>
         <button class="primary" type="submit">Begin the adventure</button>
@@ -102,6 +124,7 @@
         <div class="row">
           <button type="button" id="btn-undo" title="Take back your last action and the GM's reply">Undo last turn</button>
           <span class="spacer"></span>
+          <button type="button" id="btn-luck" aria-pressed="false" title="Spend a luck point on your next roll: it tilts the roll one step your way">🍀 Luck</button>
           <button type="button" id="btn-stop" hidden>Stop</button>
           <button class="primary" type="submit" id="btn-send">Send</button>
         </div>
@@ -158,6 +181,15 @@
         <button type="button" id="btn-export">Download this campaign's save file</button>
       </div>
       <section id="secrets-box" hidden>
+        <hr>
+        <h3>Difficulty</h3>
+        <label>How hard this adventure is (changing it also changes your luck points)
+          <select id="set-difficulty" class="difficulty-select">
+            <option value="gentle">Gentle: forgiving fights, 4 luck points, defeat is never death</option>
+            <option value="standard">Standard: real danger, 3 luck points, defeat is a setback, not death</option>
+            <option value="hard">Hard: tough fights, 2 luck points, a hero at 0 HP can die</option>
+          </select>
+        </label>
         <hr>
         <h3>Names in this adventure</h3>
         <label>New people and places get names in this style

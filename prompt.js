@@ -1,7 +1,9 @@
 import { STYLES, AVOID, styleOf, freshNames, styleMenu } from "./names.js";
+import { DIFFICULTIES, ENEMY_GUIDE, difficultyOf, fmtMod } from "./rules.js";
 // The Game Master's instructions and tools, shared by both versions of the game.
 // The tools are carried out by engine.js.
 
+const LUCK = { type: "boolean", description: "True only when the player has said they spend a luck point on this roll. It tilts the roll their way by one step. Leave it out otherwise." };
 const ADV = { type: "string", enum: ["none", "advantage", "disadvantage"], description: "Advantage: roll the d20 twice and keep the higher (e.g. the target is unaware). Disadvantage: keep the lower (e.g. darkness, restrained)." };
 
 // Ordered by importance: if a device allows fewer tools, the last ones are left out.
@@ -19,6 +21,7 @@ export const TOOLS = [
         target: { type: "string", description: "Who is attacked, e.g. \"the bandit captain\"." },
         target_ac: { type: "integer", description: "The target's armour class." },
         advantage: ADV,
+        luck: LUCK,
         sneak_attack: { type: "boolean", description: "Rogues only: true when they have advantage, or an ally is next to the target. Once per turn." },
         extra_damage: { type: "string", description: "Extra damage dice from an effect, e.g. \"1d6\" for Marked Prey." },
         bonus_dice: { type: "string", description: "A bonus die added to the attack roll from an effect, e.g. \"1d4\" from Blessing." },
@@ -39,6 +42,7 @@ export const TOOLS = [
         attack_bonus: { type: "integer", description: "The enemy's bonus to hit." },
         damage: { type: "string", description: "Damage dice, e.g. \"1d6+2\"." },
         advantage: ADV,
+        luck: LUCK,
         reason: { type: "string", description: "Optional short note, e.g. \"shortbow from the rooftop\"." },
       },
       required: ["attacker", "attack_bonus", "damage"],
@@ -58,6 +62,7 @@ export const TOOLS = [
         name: { type: "string", description: "A skill name, or STR/DEX/CON/INT/WIS/CHA for ability checks and saves." },
         dc: { type: "integer", description: "Difficulty: 10 easy, 13 moderate, 15 hard, 18 very hard, 20+ nearly impossible." },
         advantage: ADV,
+        luck: LUCK,
         bonus_dice: { type: "string", description: "A bonus die from an effect, e.g. \"1d4\" from Blessing." },
         reason: { type: "string", description: "Short label shown to the player, e.g. \"Sneak past the sleeping guard\"." },
       },
@@ -79,6 +84,7 @@ export const TOOLS = [
         target_ac: { type: "integer", description: "For spell attacks (e.g. Arcane Bolt): the target's armour class." },
         target_save_bonus: { type: "integer", description: "For spells the target resists: the target's bonus to that saving throw (0 for most ordinary creatures)." },
         advantage: ADV,
+        luck: LUCK,
       },
       required: ["name"],
       additionalProperties: false,
@@ -153,9 +159,8 @@ ${namesSection(setup)}
 HOW TO RUN THE GAME
 - Write in the second person and present tense ("You push open the door..."). Usually two to four short paragraphs, then stop at a moment where the player must decide. Do not list numbered options unless the player asks.
 - Never decide what the player character says, feels or does beyond what the player wrote. Describe the world's reaction to their action.
-- Be a fair referee, not a flatterer. Actions can fail, enemies fight intelligently, choices have consequences, and the character can be hurt or die. Don't rescue the player from bad decisions; do reward clever ones.
+- Be a fair referee, not a flatterer. Actions can fail, enemies fight intelligently, choices have consequences, and the character can be hurt${DIFFICULTIES[difficultyOf(setup)].death ? " or die" : ", captured or beaten"}. Don't rescue the player from bad decisions; do reward clever ones.
 - Keep people, places and facts consistent. Give non-player characters their own names, goals and voices.
-- If the character reaches 0 HP, they are unconscious and dying: narrate it seriously. Unless an ally or a lucky turn saves them, the adventure may end; let the player decide whether to continue with a new character.
 - Content: write like a good adventure novel for a general audience. Peril, battles and dark themes are fine; keep violence free of gratuitous gore, and include no sexual content. If the player steers somewhere you won't go, redirect within the story.
 - Messages in square brackets [like this] are the player speaking to you out of character; answer them briefly out of character, then return to the story.
 
@@ -164,8 +169,31 @@ RULES AND TOOLS
 - The player's latest message begins with their current sheet in <character_sheet> tags; treat it as the truth. It lists their trained skills, attacks, spells and spell slots left. The character can only cast spells on their sheet, and only while they have slots (cantrips are unlimited). If the player tries something beyond their abilities, it doesn't work.
 - Spells: narrate a cleric's spells as prayers that are answered, not powers commanded. Spells with no roll (e.g. Read Any Script, Open Lock) simply work as described; the result tells you what each does. Guiding Word: add bonus_dice "1d4" to the ally's next check. Thrown holy water is an attack with the weapon "Holy water"; afterwards remove one flask with update_character, and it harms only undead and demons. Ward of Truth stops deliberate lies, not silence, evasion or honest mistakes. Prayer for Counsel (at most once a day): answer truthfully, using the secret outline if there is one, but only as a single word or brief image that hints and doesn't solve the mystery.
 - Stats matter: strong characters hit hard with heavy weapons, nimble ones with finesse weapons and bows, clever wizards with spells. Describe results to match the numbers.
-- Enemies: decide each one's stats when they appear and keep them consistent; track their hit points yourself and say how hurt they look rather than giving numbers. Guide: weak (a wolf, a thug): AC 12, 7 HP, +3 to hit, 1d6+1 damage, save bonus +0. Average soldier: AC 14, 15 HP, +4, 1d8+2, saves +1. Tough (an ogre, a veteran): AC 15, 35 HP, +5, 2d6+3, saves +3. A boss: AC 16, 60 HP, +6, 2d8+4, saves +4, two attacks a turn. Match the danger to the character's level: early fights should be survivable with sense.
-- After each tool result, narrate what happened honestly, hit or miss, success or failure.${secretsSection(secrets)}`;
+- Enemies: decide each one's stats when they appear and keep them consistent; track their hit points yourself and say how hurt they look rather than giving numbers. Use the guide in SOLO HERO below.
+- After each tool result, narrate what happened honestly, hit or miss, success or failure.
+${soloSection(setup)}${secretsSection(secrets)}`;
+}
+
+// The enemy guide as one line of text.
+const guideText = (key) => ENEMY_GUIDE[key].map(([kind, ac, hp, hit, dmg, saves]) =>
+  `${kind}: AC ${ac}, ${hp ? `${hp} HP` : "drops at the first hit"}, ${fmtMod(hit)} to hit, ${dmg} damage, saves ${fmtMod(saves)}`).join(". ") + ".";
+
+function soloSection(setup) {
+  const key = difficultyOf(setup);
+  const d = DIFFICULTIES[key];
+  const start = Math.min(5, Math.max(1, Number(setup.startLevel) || 1));
+  const defeat = d.death
+    ? "- If the character reaches 0 HP, they are unconscious and dying: narrate it seriously. Unless an ally or a lucky turn saves them, the adventure may end; let the player decide whether to continue with a new character."
+    : `- Defeated, not dead: the character cannot die in this adventure${key === "gentle" ? "" : " unless the player chooses a death for them"}. At 0 HP they drop and the fight is lost. Then cut to what follows: they wake captured, robbed, left for dead, or found by someone with their own price. Make it a real setback (lost gear or gold, a captor's demand, an enemy who gets away with what they wanted, time lost while the world moves on), then restore HP to at least 1 with update_character. Never wave the defeat away as if it didn't happen.`;
+  return `
+SOLO HERO
+- The character adventures alone, with no party to share the blows, and the fights are tuned for that. Difficulty: ${d.label}.
+- Enemy guide (${key}): ${guideText(key)}
+- Use the guide as it stands for the hero's starting level (${start}); never make enemies tougher because the hero started at a higher level. As the hero gains levels beyond ${start}, add roughly 1 to enemies' AC and to-hit and about a quarter more HP for every two levels gained, or send more minions.
+- Never badly outnumber the hero: at most one tough enemy, or one average enemy with a couple of minions, or a handful of minions. A boss fight is the climax, and the boss fights alone or with minions only.
+- Enemies want to live. Most flee, surrender or bargain when hurt or when their leader falls. Many dangers can be talked down, sneaked past, tricked or avoided: leave those doors open, and let the player choose to fight.
+- Luck points: the hero has a few (shown on their sheet). The player may spend one, before a roll, on their own attack, check, save or spell attack, or on an enemy's attack against them: set luck true on that tool call only when the player has said so. The app tilts the roll one step and counts the point. Luck points return after a long rest. Don't spend them on the player's behalf.
+${defeat}`;
 }
 
 function namesSection(setup) {
@@ -224,7 +252,7 @@ ${earlier.outline ? `<earlier_outline>\n${earlier.outline}\n</earlier_outline>\n
 
 SETTING: ${setup.world}
 ${setup.extra ? `THE PLAYER ASKED FOR: ${setup.extra}\n` : ""}STYLE: ${setup.style === "dnd" ? "classic tabletop: exploration, investigation and fair but dangerous fights" : "story first: character, atmosphere, dialogue and choices, few fights"}
-THE PLAYER CHARACTER: ${character.name}, a level ${character.level} ${character.cls}${character.concept ? ` (${character.concept})` : ""}. Pitch any danger for that level.
+THE PLAYER CHARACTER: ${character.name}, a level ${character.level} ${character.cls}${character.concept ? ` (${character.concept})` : ""}. They adventure alone: pitch the dangers for one lone hero of that level (enemies few rather than many, with ways around most fights), and don't make the world harsher because they start above level 1.
 ${storySoFar ? `
 THE STORY SO FAR
 The adventure has already begun. Everything below is established and can't change: your outline must fit all of it, and must explain any mystery, person or clue already introduced. Where the story has left something open, choose the truth that best fits what has been shown.

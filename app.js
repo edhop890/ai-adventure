@@ -1,4 +1,4 @@
-import { CLASSES, rollAbilityScores, makeCharacter, ensureCharacter } from "./rules.js";
+import { CLASSES, rollAbilityScores, makeCharacter, ensureCharacter, difficultyOf } from "./rules.js";
 import { classInfoHtml, esc, paragraphs, entryHtml, sheetHtml, statsHtml, swipeBarHtml } from "./ui.js";
 import { MODELS, DEFAULT_MODEL, playTurn, writeOutline, isReady } from "./gm.js";
 import { fetchModels, priceLabel } from "./openrouter.js";
@@ -109,8 +109,9 @@ $("#new-form").addEventListener("submit", async (e) => {
     id: crypto.randomUUID(),
     title: `${name}'s adventure`,
     created: Date.now(),
-    setup: { style: f.get("style"), world, extra: f.get("world") === "custom" ? "" : f.get("extra").trim(), names: f.get("names") || "auto" },
-    character: makeCharacter({ name, cls: f.get("cls"), concept: f.get("concept").trim(), scores: newScores }),
+    setup: { style: f.get("style"), world, extra: f.get("world") === "custom" ? "" : f.get("extra").trim(), names: f.get("names") || "auto",
+      difficulty: f.get("difficulty") || "standard", startLevel: Number(f.get("startLevel")) || 1 },
+    character: makeCharacter({ name, cls: f.get("cls"), concept: f.get("concept").trim(), scores: newScores, level: Number(f.get("startLevel")) || 1, difficulty: f.get("difficulty") || "standard" }),
     messages: [], log: [], checkpoints: [], cost: 0,
     secrets: { outline: "", notes: [] },
   };
@@ -237,6 +238,7 @@ function appendEntry(html) {
 }
 
 function renderSheet(ch) {
+  ensureCharacter(ch, campaign?.setup); // luck points follow the adventure's difficulty
   $("#sheet").innerHTML = sheetHtml(ch);
 }
 
@@ -467,7 +469,10 @@ $("#set-or-model").addEventListener("input", describeOrModel);
 
 function openSettings() {
   renderSecrets();
-  if (campaign) { $("#set-names").innerHTML = namesOptionsHtml(campaign.setup); $("#set-names").value = campaign.setup.names ?? "auto"; }
+  if (campaign) {
+    $("#set-names").innerHTML = namesOptionsHtml(campaign.setup); $("#set-names").value = campaign.setup.names ?? "auto";
+    $("#set-difficulty").value = difficultyOf(campaign.setup);
+  }
   $("#set-provider").value = settings.provider === "openrouter" ? "openrouter" : "anthropic";
   $("#set-key").value = settings.apiKey ?? "";
   $("#set-or-key").value = settings.orKey ?? "";
@@ -490,8 +495,10 @@ $("#settings").addEventListener("close", () => {
     effort: $("#set-effort").value,
   };
   saveSettings(settings);
-  if (campaign && $("#set-names").value !== (campaign.setup.names ?? "auto")) {
+  if (campaign && ($("#set-names").value !== (campaign.setup.names ?? "auto") || $("#set-difficulty").value !== difficultyOf(campaign.setup))) {
     campaign.setup.names = $("#set-names").value;
+    campaign.setup.difficulty = $("#set-difficulty").value;
+    renderSheet(campaign.character); // luck points follow the difficulty
     saveCampaign(campaign);
   }
   $("#key-warning").hidden = isReady(settings);

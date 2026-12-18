@@ -2,7 +2,7 @@
 // OpenRouter speaks the OpenAI-style "chat completions" format, so this file translates.
 // The story is always saved in Anthropic's format, so an adventure can switch between
 // Anthropic and OpenRouter (or between models) at any time.
-import { sheetText, ensureCharacter } from "./rules.js";
+import { sheetText, ensureCharacter, difficultyOf } from "./rules.js";
 import { TOOLS, systemPrompt, outlinePrompt } from "./prompt.js";
 import { executeTool } from "./engine.js";
 import { freshNamesText } from "./names.js";
@@ -225,7 +225,7 @@ function baseBody(settings, info) {
 /** Same contract as gm.js playTurn. */
 export async function playTurn({ campaign, settings, playerText, signal, ui }) {
   const info = await modelInfo(settings.orModel);
-  const character = ensureCharacter(structuredClone(campaign.character));
+  const character = ensureCharacter(structuredClone(campaign.character), campaign.setup);
   const secrets = structuredClone(campaign.secrets ?? { outline: "", notes: [] });
   const messages = [...campaign.messages]; // saved story, Anthropic format
   const events = [];
@@ -300,7 +300,7 @@ export async function playTurn({ campaign, settings, playerText, signal, ui }) {
       let content, isError = false;
       try {
         if (c.bad) throw new Error("The tool's arguments weren't valid JSON. Call it again with a JSON object.");
-        const { result, events: evs } = executeTool(c.name, c.input, character, { secrets });
+        const { result, events: evs } = executeTool(c.name, c.input, character, { secrets, difficulty: difficultyOf(campaign.setup) });
         for (const ev of evs) { events.push(ev); ui.event(ev); }
         ui.sheet(character);
         content = typeof result === "string" ? result : JSON.stringify(result);

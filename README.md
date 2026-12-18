@@ -128,10 +128,38 @@ The AI only names actions; the app does the maths, so it can't fudge them.
 - **Features:** Fighters have Second Wind (heal once per short rest); Rogues have
   Sneak Attack (extra damage with finesse or ranged weapons).
 - **Rests:** a short rest restores some hit points and Second Wind; a long rest restores
-  everything.
+  everything, luck points included.
 
 The rules are original but follow familiar tabletop conventions. To change them, edit
 `rules.js` (the numbers and spell lists) or `engine.js` (how actions are resolved).
+
+## Solo play: difficulty, starting level and luck
+
+You adventure alone, so the game is tuned for one hero. When you start an adventure you choose:
+
+- **Difficulty**, which you can change later in Settings:
+
+  | Difficulty | Enemies | Luck points | At 0 hit points |
+  |---|---|---|---|
+  | Gentle | weaker and fewer | 4 | defeated, not dead |
+  | Standard | cut down for one hero | 3 | defeated, not dead |
+  | Hard | full strength, as for a party | 2 | dying, and may die |
+
+- **Starting level**, from 1 to 5 (3 is recommended). The Game Master is told not to make
+  enemies tougher because you started higher; it only raises them as you gain levels
+  beyond your starting level, and never badly outnumbers you. Enemies can flee,
+  surrender or be talked round, and many fights can be avoided.
+
+**Luck points:** press **🍀 Luck** by the Send button before sending, and your next roll is
+tilted one step your way (normal becomes advantage, or an enemy's attack on you gets
+disadvantage). The app counts the points; they come back after a long rest.
+
+**Defeated, not dead:** on Gentle and Standard, dropping to 0 hit points loses the fight
+but doesn't kill you. You wake captured, robbed, left for dead or rescued, and the defeat
+costs you something real.
+
+The enemy numbers for each difficulty are in `rules.js` (`ENEMY_GUIDE`) and in the
+Player's Handbook.
 
 ## The secret outline
 

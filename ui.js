@@ -1,7 +1,7 @@
 // Display helpers shared by the API-key version (app.js) and the Claude page (claude-app.js).
 import {
   STATS, mod, fmtMod, profBonus, SKILLS, SPELLS, FEATURES, CLASSES, STAT_NAMES,
-  attackStats, weaponsCarried, skillBonus, slotsMax, spellDc, spellAttack, sneakDice, ensureCharacter,
+  attackStats, weaponsCarried, skillBonus, slotsMax, spellDc, spellAttack, sneakDice, ensureCharacter, luckLeft,
 } from "./rules.js";
 
 const OUTCOME = { success: "Success", failure: "Failure", hit: "Hit", miss: "Miss", saved: "Saved", failed: "Failed" };
@@ -56,6 +56,8 @@ export function sheetHtml(ch) {
     <div class="sub">Level ${ch.level} ${esc(ch.cls)}${ch.concept ? ` · ${esc(ch.concept)}` : ""}</div>
     <div>HP <strong>${ch.hp}</strong> / ${ch.maxHp} · AC <strong>${ch.ac}</strong>${ch.ward ? ` <small>(+${ch.ward} ward)</small>` : ""} · Gold <strong>${ch.gold}</strong></div>
     <div class="hp"><div style="width:${pct}%"></div></div>
+    <div class="luck" data-luck="${luckLeft(ch)}" title="Luck points: spend one (🍀 by the Send button) to tilt a roll your way. They come back after a long rest.">${Array.from({ length: ch.luckMax }, (_, i) => `<span class="${i < luckLeft(ch) ? "full" : ""}">🍀</span>`).join("")}
+      <small>${luckLeft(ch)}/${ch.luckMax} luck</small></div>
     <div class="stats-grid">${STATS.map((s) =>
       `<div class="stat${ch.saves.includes(s) ? " save" : ""}" title="${STAT_NAMES[s]}${ch.saves.includes(s) ? ": trained saving throw" : ""}"><small>${s}</small><b>${ch.stats[s]}</b><small>${fmtMod(mod(ch.stats[s]))}</small></div>`).join("")}</div>
     <div class="small">Proficiency bonus ${fmtMod(prof)} · Trained saves: ${ch.saves.join(", ")}</div>

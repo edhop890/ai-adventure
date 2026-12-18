@@ -1,6 +1,6 @@
 // The Player's Handbook: every rule the game uses, built from the same data as the game itself
 // (rules.js), so the handbook can't drift out of step with the code.
-import { STATS, STAT_NAMES, SKILLS, WEAPONS, SPELLS, CLASSES, FEATURES, fmtMod } from "./rules.js";
+import { STATS, STAT_NAMES, SKILLS, WEAPONS, SPELLS, CLASSES, FEATURES, DIFFICULTIES, ENEMY_GUIDE, fmtMod } from "./rules.js";
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const table = (head, rows) => `<div class="table-wrap"><table><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead>
@@ -26,6 +26,7 @@ const SECTIONS = [
   ["combat", "Combat"],
   ["weapons", "Weapons"],
   ["enemies", "Enemies"],
+  ["solo", "Solo play: difficulty, luck and defeat"],
   ["magic", "Magic"],
   ["spells", "Spell list"],
   ["features", "Class features"],
@@ -141,14 +142,41 @@ ${table(["Weapon", "Damage", "Type", "Classes trained with it"], Object.entries(
 
 <section id="hb-enemies">
 <h2>Enemies</h2>
-<p>The Game Master decides each enemy's numbers when it appears and is told to keep them consistent. Its guide:</p>
-${table(["Enemy", "AC", "Hit points", "To hit", "Damage", "Saves"], [
-  ["Weak (a wolf, a thug)", 12, 7, "+3", "1d6+1", "+0"],
-  ["Average (a soldier)", 14, 15, "+4", "1d8+2", "+1"],
-  ["Tough (an ogre, a veteran)", 15, 35, "+5", "2d6+3", "+3"],
-  ["A boss", 16, 60, "+6", "2d8+4 (twice a turn)", "+4"],
-])}
-<p class="note">Danger is meant to match your level: early fights should be survivable if you're sensible.</p>
+<p>The Game Master decides each enemy's numbers when it appears and is told to keep them consistent. Its guide
+depends on the difficulty you chose (see <a href="#hb-solo">Solo play</a>), and is for a hero at the level they started at:</p>
+${Object.keys(DIFFICULTIES).map((key) => `<h3>${cap(key)}</h3>
+${table(["Enemy", "AC", "Hit points", "To hit", "Damage", "Saves"], ENEMY_GUIDE[key].map(([kind, ac, hp, hit, dmg, saves]) =>
+  [kind, ac, hp || "drops at the first hit", fmtMod(hit), dmg, fmtMod(saves)]))}`).join("\n")}
+<p class="note">Starting at a higher level doesn't make enemies tougher. As you gain levels beyond your starting level,
+the Game Master raises their numbers a little (about +1 to AC and to hit, and a quarter more hit points, for every two
+levels) or sends more of them. It's told never to badly outnumber you: at most one tough enemy, or one average enemy
+with a couple of minions, or a handful of minions.</p>
+</section>
+
+<section id="hb-solo">
+<h2>Solo play: difficulty, luck and defeat</h2>
+<p>You adventure alone, with no party to share the blows, so the game is tuned for one hero. You choose the
+difficulty and starting level when you begin; the difficulty can be changed later in <strong>Settings</strong>.</p>
+${table(["Difficulty", "Enemies", "Luck points", "At 0 hit points"], Object.entries(DIFFICULTIES).map(([key, d]) =>
+  [`<strong>${cap(key)}</strong>`, key === "hard" ? "Full strength, as for a party" : key === "gentle" ? "Weaker and fewer" : "Cut down for one hero", d.luck,
+   d.death ? "You are dying, and may die" : "Defeated, not dead"]))}
+<h3>Starting level</h3>
+<p>Begin at level 1 to 5 (level 3 is recommended for solo play). Each level above 1 adds the average roll of your
+hit die + Constitution modifier (at least 1) to your hit points, and your proficiency bonus, spell slots, cantrips
+and Sneak Attack are those of your level.</p>
+<h3>Luck points</h3>
+<ul>
+  <li>Press <strong>🍀 Luck</strong> by the Send button before sending, and your next roll is tilted one step your way:
+      your attack, check, save or spell attack goes from disadvantage to a normal roll, or from normal to advantage;
+      an enemy's attack on you goes from advantage to normal, or from normal to disadvantage.</li>
+  <li>The point is spent only if the roll could be improved. Your sheet shows how many are left.</li>
+  <li>All luck points come back after a long rest.</li>
+</ul>
+<h3>Defeated, not dead</h3>
+<p>On Gentle and Standard, a hero who drops to 0 hit points loses the fight but doesn't die. The story cuts to what
+follows (you wake captured, robbed, left for dead, or rescued by someone with their own price) and the defeat costs you
+something real: gear, gold, time, or what you were fighting for. Then you're back on your feet with at least 1 hit point.
+On Hard, 0 hit points means you are dying, and unless someone saves you, the adventure may end.</p>
 </section>
 
 <section id="hb-magic">
@@ -209,10 +237,11 @@ ${table(["Class", "Items", "Gold"], Object.entries(CLASSES).map(([n, c]) => [`<s
 <section id="hb-rests">
 <h2>Hit points, rests and levels</h2>
 <ul>
-  <li><strong>Starting hit points</strong> = your class's hit die (its highest number) + Constitution modifier.</li>
+  <li><strong>Starting hit points</strong> at level 1 = your class's hit die (its highest number) + Constitution modifier.
+      If you start at a higher level, see <a href="#hb-solo">Solo play</a>.</li>
   <li><strong>Short rest</strong> (about an hour): regain one roll of your hit die + Constitution modifier (at least 1),
       and Second Wind comes back.</li>
-  <li><strong>Long rest</strong> (a night's sleep, at most once a day): all hit points, spell slots and features come back.</li>
+  <li><strong>Long rest</strong> (a night's sleep, at most once a day): all hit points, spell slots, features and luck points come back.</li>
   <li><strong>Levelling up:</strong> the Game Master awards levels after major milestones in the story. Each level adds
       one roll of your hit die + Constitution modifier (at least 1) to your maximum hit points. Proficiency bonus, spell
       slots, cantrips and Sneak Attack grow as the tables above show.</li>

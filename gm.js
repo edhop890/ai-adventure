@@ -1,6 +1,6 @@
 // The Game Master: talks to Claude through the official Anthropic SDK.
 import Anthropic from "./vendor/anthropic-sdk.js";
-import { sheetText, ensureCharacter } from "./rules.js";
+import { sheetText, ensureCharacter, difficultyOf } from "./rules.js";
 import { TOOLS, systemPrompt, outlinePrompt } from "./prompt.js";
 import { executeTool } from "./engine.js";
 import { freshNamesText } from "./names.js";
@@ -44,7 +44,7 @@ export async function playTurn(args) {
 async function playTurnAnthropic({ campaign, settings, playerText, signal, ui }) {
   const client = new Anthropic({ apiKey: settings.apiKey, dangerouslyAllowBrowser: true, maxRetries: 2 });
   const model = settings.model in MODELS ? settings.model : DEFAULT_MODEL;
-  const character = ensureCharacter(structuredClone(campaign.character));
+  const character = ensureCharacter(structuredClone(campaign.character), campaign.setup);
   const secrets = structuredClone(campaign.secrets ?? { outline: "", notes: [] }); // record_secret adds to this copy
   const messages = [...campaign.messages];
   const events = []; // what to show in the story log: {kind, ...}
@@ -107,7 +107,7 @@ async function playTurnAnthropic({ campaign, settings, playerText, signal, ui })
     const results = [];
     for (const tool of toolUses) {
       try {
-        const { result, events: evs } = executeTool(tool.name, tool.input, character, { secrets });
+        const { result, events: evs } = executeTool(tool.name, tool.input, character, { secrets, difficulty: difficultyOf(campaign.setup) });
         for (const ev of evs) { events.push(ev); ui.event(ev); }
         ui.sheet(character);
         results.push({ type: "tool_result", tool_use_id: tool.id, content: typeof result === "string" ? result : JSON.stringify(result) });

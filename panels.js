@@ -27,3 +27,27 @@ if (dlg) {
     dlg.querySelector(a.getAttribute("href"))?.scrollIntoView({ block: "start" });
   });
 }
+
+// The luck button: when it's on, sending adds a note that the player spends a luck point,
+// and the Game Master sets luck on the next roll. The sheet says how many are left.
+const luckBtn = $("#btn-luck");
+if (luckBtn) {
+  const left = () => Number($("#sheet .luck")?.dataset.luck ?? 0);
+  const setLuck = (on) => luckBtn.setAttribute("aria-pressed", on ? "true" : "false");
+  const refresh = () => {
+    luckBtn.disabled = left() <= 0;
+    luckBtn.textContent = `🍀 Luck (${left()})`;
+    if (luckBtn.disabled) setLuck(false);
+  };
+  luckBtn.addEventListener("click", () => setLuck(luckBtn.getAttribute("aria-pressed") !== "true"));
+  new MutationObserver(refresh).observe($("#sheet"), { childList: true, subtree: true });
+  refresh();
+  // Capture phase, so the note is added before the game reads the box.
+  document.addEventListener("submit", (e) => {
+    if (e.target.id !== "action-form" || luckBtn.getAttribute("aria-pressed") !== "true") return;
+    const box = $("#action");
+    if (!box.value.trim()) return;
+    box.value = `${box.value.trim()}\n[I spend a luck point on my next roll.]`;
+    setLuck(false);
+  }, true);
+}

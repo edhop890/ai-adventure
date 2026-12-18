@@ -99,6 +99,40 @@ export const CLASSES = {
     casting: "CHA", slots: "full" },
 };
 
+// Solo play. There's one hero, not a party, so each adventure has a difficulty that sets how
+// many luck points the hero has and whether reaching 0 HP can kill them. (The enemies the
+// Game Master is told to use for each difficulty are in prompt.js.)
+export const DIFFICULTIES = {
+  gentle:   { label: "Gentle: forgiving fights, 4 luck points, defeat is never death", luck: 4, death: false },
+  standard: { label: "Standard: real danger, 3 luck points, defeat is a setback, not death", luck: 3, death: false },
+  hard:     { label: "Hard: tough fights, 2 luck points, a hero at 0 HP can die", luck: 2, death: true },
+};
+// The Game Master's guide to enemy numbers for a lone hero at their starting level, by difficulty.
+// Hard is the ordinary guide for a party; Gentle and Standard are cut down for one hero.
+// [kind, AC, HP (0: drops at the first hit), to hit, damage, saves]
+export const ENEMY_GUIDE = {
+  gentle: [
+    ["Minion (a thug, a wolf, a cultist)", 11, 0, 2, "1d4+1", 0],
+    ["Average (a soldier, a guard)", 12, 9, 3, "1d6+1", 0],
+    ["Tough (an ogre, a veteran)", 13, 18, 4, "1d8+2", 2],
+    ["Boss (one attack a turn and one special trick)", 14, 35, 5, "1d10+2", 3],
+  ],
+  standard: [
+    ["Minion (a thug, a wolf, a cultist)", 12, 0, 3, "1d6", 0],
+    ["Average (a soldier, a guard)", 13, 12, 4, "1d8+1", 1],
+    ["Tough (an ogre, a veteran)", 14, 25, 5, "2d6+2", 2],
+    ["Boss (one attack a turn plus a special trick: a shove, a spell, a summoned minion)", 15, 45, 6, "2d6+3", 3],
+  ],
+  hard: [
+    ["Weak (a wolf, a thug)", 12, 7, 3, "1d6+1", 0],
+    ["Average (a soldier)", 14, 15, 4, "1d8+2", 1],
+    ["Tough (an ogre, a veteran)", 15, 35, 5, "2d6+3", 3],
+    ["Boss (two attacks a turn)", 16, 60, 6, "2d8+4", 4],
+  ],
+};
+
+export const difficultyOf = (setup) => (DIFFICULTIES[setup?.difficulty] ? setup.difficulty : "standard");
+
 export const FEATURES = {
   "Second Wind": { desc: "Once per short rest, regain 1d10 + your level HP." },
   "Sneak Attack": { desc: "Once per turn, extra damage with a finesse or ranged weapon when you have advantage or an ally is next to the target." },
@@ -180,7 +214,7 @@ export function slotsMax(ch) {
 const classSpells = (cls) => Object.keys(SPELLS).filter((s) => SPELLS[s].cls === cls);
 
 // Fills in anything a character saved by an older version of the game is missing.
-export function ensureCharacter(ch) {
+export function ensureCharacter(ch, setup) {
   const c = CLASSES[ch.cls] ?? CLASSES.Fighter;
   ch.skills ??= [...c.skills];
   ch.saves ??= [...c.saves];
@@ -190,18 +224,30 @@ export function ensureCharacter(ch) {
   ch.featuresUsed ??= {};
   ch.ward ??= 0;
   ch.notes ??= [];
+  // Luck points follow the adventure's difficulty (setup), which the player can change in Settings;
+  // adventures from before luck existed play as Standard.
+  if (setup) ch.luckMax = DIFFICULTIES[difficultyOf(setup)].luck;
+  ch.luckMax ??= DIFFICULTIES.standard.luck;
+  ch.luckUsed ??= 0;
   return ch;
 }
 
-export function makeCharacter({ name, cls, concept, scores }) {
+export const luckLeft = (ch) => Math.max(0, (ch.luckMax ?? 0) - (ch.luckUsed ?? 0));
+
+// level: the starting level (1 to 5). Levels above 1 add the average of the hit die each,
+// so a hero who starts higher isn't let down by a bad roll before play begins.
+export function makeCharacter({ name, cls, concept, scores, level = 1, difficulty = "standard" }) {
   const c = CLASSES[cls];
   const stats = Object.fromEntries(STATS.map((s, i) => [s, scores[i]]));
-  const maxHp = Math.max(1, c.hitDie + mod(stats.CON));
+  const lvl = Math.min(5, Math.max(1, Math.floor(level) || 1));
+  const perLevel = Math.max(1, c.hitDie / 2 + 1 + mod(stats.CON));
+  const maxHp = Math.max(1, c.hitDie + mod(stats.CON)) + (lvl - 1) * perLevel;
   const dexBonus = cls === "Rogue" || cls === "Ranger" || cls === "Bard" ? Math.min(2, mod(stats.DEX)) : 0;
   return ensureCharacter({
-    name, cls, concept, level: 1, stats,
+    name, cls, concept, level: lvl, stats,
     maxHp, hp: maxHp, ac: c.ac + dexBonus,
     gold: c.gold, inventory: [...c.items], notes: [],
+    luckMax: (DIFFICULTIES[difficulty] ?? DIFFICULTIES.standard).luck, luckUsed: 0,
   });
 }
 
@@ -285,8 +331,8 @@ export function applyUpdate(ch, u) {
     ch.ward = 0;
     changes.push(`Short rest: HP ${before} → ${ch.hp}${ch.features.includes("Second Wind") ? ", Second Wind ready" : ""}`);
   } else if (u.rest === "long") {
-    ch.hp = ch.maxHp; ch.slotsUsed = 0; ch.featuresUsed = {}; ch.ward = 0;
-    changes.push(`Long rest: HP ${ch.hp}/${ch.maxHp}${slotsMax(ch) ? `, ${slotsMax(ch)} spell slots restored` : ""}`);
+    ch.hp = ch.maxHp; ch.slotsUsed = 0; ch.featuresUsed = {}; ch.ward = 0; ch.luckUsed = 0;
+    changes.push(`Long rest: HP ${ch.hp}/${ch.maxHp}${slotsMax(ch) ? `, ${slotsMax(ch)} spell slots restored` : ""}${ch.luckMax ? `, ${ch.luckMax} luck points` : ""}`);
   }
   return changes;
 }
@@ -304,7 +350,7 @@ export function sheetText(ch) {
   const features = ch.features.map((f) => f === "Sneak Attack" ? `Sneak Attack (${sneakDice(ch)})` : `${f}${ch.featuresUsed[f] ? " (used)" : ""}`).join(", ");
   return [
     `${ch.name}, level ${ch.level} ${ch.cls}${ch.concept ? ` (${ch.concept})` : ""}`,
-    `HP ${ch.hp}/${ch.maxHp}, AC ${ch.ac}${ch.ward ? ` (+${ch.ward} Warding Shield until this encounter ends)` : ""}, gold ${ch.gold}, proficiency bonus ${fmtMod(p)}`,
+    `HP ${ch.hp}/${ch.maxHp}, AC ${ch.ac}${ch.ward ? ` (+${ch.ward} Warding Shield until this encounter ends)` : ""}, gold ${ch.gold}, proficiency bonus ${fmtMod(p)}, luck points ${luckLeft(ch)}/${ch.luckMax ?? 0}`,
     `Abilities: ${stats}`,
     `Trained skills: ${ch.skills.map((s) => `${s} ${fmtMod(skillBonus(ch, s))}`).join(", ")}. Trained saving throws: ${ch.saves.join(", ")}`,
     `Attacks: ${attacks}`,
