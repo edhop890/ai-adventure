@@ -3,6 +3,7 @@ import Anthropic from "./vendor/anthropic-sdk.js";
 import { sheetText, ensureCharacter } from "./rules.js";
 import { TOOLS, systemPrompt, outlinePrompt } from "./prompt.js";
 import { executeTool } from "./engine.js";
+import { freshNamesText } from "./names.js";
 import { TurnError } from "./turn-error.js";
 import * as openRouter from "./openrouter.js";
 
@@ -49,10 +50,12 @@ async function playTurnAnthropic({ campaign, settings, playerText, signal, ui })
   const events = []; // what to show in the story log: {kind, ...}
   let cost = 0;
 
+  const names = freshNamesText(campaign.setup); // a few new names, drawn at random in the world's style
   messages.push({
     role: "user",
     content: [
       { type: "text", text: `<character_sheet>\n${sheetText(character)}\n</character_sheet>` },
+      ...(names ? [{ type: "text", text: names }] : []),
       { type: "text", text: playerText },
     ],
   });

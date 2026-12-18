@@ -5,6 +5,7 @@ import { CLASSES, rollAbilityScores, makeCharacter, sheetText, ensureCharacter }
 import { TOOLS, systemPrompt, outlinePrompt } from "./prompt.js";
 import { scrollToEnd, showStart, showLatestTurn, nudge } from "./scroll.js";
 import { executeTool } from "./engine.js";
+import { styleFromOutline, freshNamesText, namesOptionsHtml } from "./names.js";
 import { classInfoHtml, esc, entryHtml, sheetHtml, statsHtml, swipeBarHtml } from "./ui.js";
 
 const $ = (sel) => document.querySelector(sel);
@@ -153,7 +154,7 @@ $("#new-form").addEventListener("submit", async (e) => {
     id: crypto.randomUUID(),
     title: `${name}'s adventure`,
     created: Date.now(),
-    setup: { style: f.get("style"), world: custom ? (f.get("extra").trim() || "A setting of the player's choosing") : f.get("world"), extra: custom ? "" : f.get("extra").trim() },
+    setup: { style: f.get("style"), world: custom ? (f.get("extra").trim() || "A setting of the player's choosing") : f.get("world"), extra: custom ? "" : f.get("extra").trim(), names: f.get("names") || "auto" },
     character: makeCharacter({ name, cls: f.get("cls"), concept: f.get("concept").trim(), scores: newScores }),
     secrets: { outline: "", notes: [] },
     turns: [],
@@ -325,6 +326,7 @@ async function prepareOutline() {
       signal: abort.signal, cache: false, modelTier: settings.tier, effort: settings.effort,
     });
     c.secrets = { outline: text.trim(), notes: c.turns.length ? [] : c.secrets.notes };
+    if ((c.setup.names ?? "auto") === "auto" && !c.setup.namesChosen) c.setup.namesChosen = styleFromOutline(text) ?? undefined;
     await store.saveMeta(c).catch(() => {});
     note.remove();
     if (c.turns.length) $("#log").insertAdjacentHTML("beforeend", entryHtml({ kind: "change", changes: ["🔒 The Game Master has prepared a secret outline."] }));
@@ -363,11 +365,12 @@ ${toolsOk ? "" : "- The rules tools are unavailable on this device: decide uncer
     used += size;
     past.unshift(...pair);
   }
+  const names = freshNamesText(campaign.setup); // a few new names, drawn at random in the world's style
   if (trimmed) rules += "- The earliest part of this story has been trimmed to fit. Rely on the notes in the character sheet for older facts, and stay consistent with what follows.\n";
   return [
     { role: "user", content: rules },
     ...past,
-    { role: "user", content: `<character_sheet>\n${sheetText(campaign.character)}\n</character_sheet>\n\n${text}` },
+    { role: "user", content: `<character_sheet>\n${sheetText(campaign.character)}\n</character_sheet>\n\n${names ? `${names}\n\n` : ""}${text}` },
   ];
 }
 
@@ -542,6 +545,7 @@ $("#btn-outline").addEventListener("click", async () => {
 
 $("#btn-settings").addEventListener("click", () => {
   renderSecrets();
+  if (campaign) { $("#set-names").innerHTML = namesOptionsHtml(campaign.setup); $("#set-names").value = campaign.setup.names ?? "auto"; }
   $("#set-tier").value = settings.tier;
   $("#set-effort").value = settings.effort;
   $("#settings").returnValue = "";
@@ -551,6 +555,11 @@ $("#settings").addEventListener("close", () => {
   if ($("#settings").returnValue !== "save") return;
   settings = { tier: $("#set-tier").value, effort: $("#set-effort").value };
   try { localStorage.setItem("ai-adventure.claude-settings", JSON.stringify(settings)); } catch {}
+  if (campaign && $("#set-names").value !== (campaign.setup.names ?? "auto")) {
+    campaign.setup.names = $("#set-names").value;
+    store.saveMeta(campaign).catch(() => {});
+  }
 });
 
+$("#new-form .names-select").innerHTML = namesOptionsHtml(null);
 start();

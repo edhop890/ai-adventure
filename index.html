@@ -54,9 +54,17 @@
             <option>A grim dark-age land of walled towns, plague and dark woods</option>
             <option>Celtic myth: misty isles, the Otherworld and the Fair Folk</option>
             <option>A sea of islands: pirates, merchant princes and sea monsters</option>
+            <option>A sunlit sea of rival city-states, oracles and ancient gods</option>
+            <option>A desert of caravan cities, buried empires and spirits of the sands</option>
+            <option>A vast eastern empire of river cities, mountain monasteries and court intrigue</option>
             <option value="custom">My own (describe below)</option>
           </select>
         </label>
+        <label>Names in this world
+          <select name="names" class="names-select"></select>
+        </label>
+        <p class="hint">People and places get names in this style, drawn at random from real names of that culture,
+          so the Game Master doesn't fall back on the same few fantasy names.</p>
         <label>Anything else you want in this world or story (optional)
           <textarea name="extra" rows="3" placeholder="e.g. Start in a monastery on the edge of the wild. I'd like a mystery to solve."></textarea>
         </label>
@@ -64,7 +72,7 @@
 
       <fieldset>
         <legend>Your character</legend>
-        <label>Name <input name="name" required maxlength="60" placeholder="e.g. Aldric of Wyke"></label>
+        <label>Name <input name="name" required maxlength="60" placeholder="e.g. Hild of Wyke"></label>
         <label>Class
           <select name="cls" id="cls-select"></select>
         </label>
@@ -150,6 +158,11 @@
         <button type="button" id="btn-export">Download this campaign's save file</button>
       </div>
       <section id="secrets-box" hidden>
+        <hr>
+        <h3>Names in this adventure</h3>
+        <label>New people and places get names in this style
+          <select id="set-names" class="names-select"></select>
+        </label>
         <hr>
         <h3>The Game Master's secret outline</h3>
         <p class="hint" id="secrets-status"></p>

@@ -1,3 +1,4 @@
+import { STYLES, AVOID, styleOf, freshNames, styleMenu } from "./names.js";
 // The Game Master's instructions and tools, shared by both versions of the game.
 // The tools are carried out by engine.js.
 
@@ -147,6 +148,7 @@ export function systemPrompt(setup, secrets) {
 SETTING: ${setup.world}
 ${setup.extra ? `THE PLAYER ALSO ASKED FOR: ${setup.extra}\n` : ""}
 STYLE: ${style}
+${namesSection(setup)}
 
 HOW TO RUN THE GAME
 - Write in the second person and present tense ("You push open the door..."). Usually two to four short paragraphs, then stop at a moment where the player must decide. Do not list numbered options unless the player asks.
@@ -164,6 +166,16 @@ RULES AND TOOLS
 - Stats matter: strong characters hit hard with heavy weapons, nimble ones with finesse weapons and bows, clever wizards with spells. Describe results to match the numbers.
 - Enemies: decide each one's stats when they appear and keep them consistent; track their hit points yourself and say how hurt they look rather than giving numbers. Guide: weak (a wolf, a thug): AC 12, 7 HP, +3 to hit, 1d6+1 damage, save bonus +0. Average soldier: AC 14, 15 HP, +4, 1d8+2, saves +1. Tough (an ogre, a veteran): AC 15, 35 HP, +5, 2d6+3, saves +3. A boss: AC 16, 60 HP, +6, 2d8+4, saves +4, two attacks a turn. Match the danger to the character's level: early fights should be survivable with sense.
 - After each tool result, narrate what happened honestly, hit or miss, success or failure.${secretsSection(secrets)}`;
+}
+
+function namesSection(setup) {
+  const style = styleOf(setup);
+  return `
+NAMES
+- ${style ? `This world's names follow one naming style: ${STYLES[style].label}. Each player message brings a few fresh names in <fresh_names> tags. When you introduce a new person or place, use one of those names, or one in the same style; you may adapt them, and add bynames or family names in the same style. A traveller from a distant land may have a name from elsewhere.` : "Choose names that sound like they belong to one real-world culture suited to this setting, and keep to it."}
+- Name places the way their people would: plainly, after a founder, a family, a river or what's there, in the world's language. Avoid ominous made-up English names (the Whispering Woods, Shadowfen, Ravenshollow, Harrowmere, Blackthorn Keep).
+- Never use these overused names: ${AVOID.join(", ")}.
+- The gods people swear by and pray to are this world's own, named in its style. Keep every name consistent once used.`;
 }
 
 function secretsSection(secrets) {
@@ -186,6 +198,23 @@ How to use it:
 }
 
 // Instructions for writing the secret outline, for a new adventure or from the story so far.
+function outlineNames(setup, storySoFar) {
+  const style = styleOf(setup);
+  if (style) {
+    const n = freshNames(style, { people: 16, places: 8 });
+    return `NAMES
+This world's naming style is ${STYLES[style].label}. Use these names (or others in the same style, adapted as you like) for the people and places you create${storySoFar ? " (keep any names the story already uses)" : ""}:
+People: ${n.people.join(", ")}
+Places: ${n.places.join(", ")}
+Don't use stock fantasy names (${AVOID.slice(0, 8).join(", ")}...) or ominous made-up English place names (the Whispering Woods, Harrowmere).
+`;
+  }
+  return `NAMES
+Choose the naming style that best suits this setting from the list below, then use names in that style (the samples, or others like them, adapted as you like) for the people, places and gods you create. If the story so far already uses names, choose the style closest to them. Don't use stock fantasy names (${AVOID.slice(0, 8).join(", ")}...) or ominous made-up English place names (the Whispering Woods, Harrowmere).
+${styleMenu()}
+`;
+}
+
 export function outlinePrompt(setup, character, storySoFar, earlier) {
   const kept = earlier?.outline || earlier?.notes?.length ? `
 YOUR EARLIER PLANS
@@ -203,7 +232,10 @@ The adventure has already begun. Everything below is established and can't chang
 ${storySoFar}
 </story_so_far>
 ` : ""}${kept}
+${outlineNames(setup, storySoFar)}
 Write the outline in plain text under these headings, briefly and concretely, with names for everyone and everything. Under 900 words.
+${styleOf(setup) ? "" : `NAMING STYLE: the key of the style you chose, alone on the first line (e.g. "NAMING STYLE: welsh").
+`}THE WORLD: two or three lines: the gods people worship here (invented, with names in the naming style) and anything else that colours daily life.
 PREMISE: what the character walks into${storySoFar ? " (as already established)" : ""}.
 THE TRUTH: what is really going on: who is behind it, what they want, what they have done and why.
 KEY PEOPLE: four to seven. For each: name, role, what they want, what they hide, and what they know that matters.

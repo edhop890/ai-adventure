@@ -5,6 +5,7 @@
 import { sheetText, ensureCharacter } from "./rules.js";
 import { TOOLS, systemPrompt, outlinePrompt } from "./prompt.js";
 import { executeTool } from "./engine.js";
+import { freshNamesText } from "./names.js";
 import { TurnError } from "./turn-error.js";
 
 const API = "https://openrouter.ai/api/v1";
@@ -230,10 +231,12 @@ export async function playTurn({ campaign, settings, playerText, signal, ui }) {
   const events = [];
   let cost = 0;
 
+  const names = freshNamesText(campaign.setup); // a few new names, drawn at random in the world's style
   messages.push({
     role: "user",
     content: [
       { type: "text", text: `<character_sheet>\n${sheetText(character)}\n</character_sheet>` },
+      ...(names ? [{ type: "text", text: names }] : []),
       { type: "text", text: playerText },
     ],
   });

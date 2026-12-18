@@ -2,6 +2,7 @@ import { CLASSES, rollAbilityScores, makeCharacter, ensureCharacter } from "./ru
 import { classInfoHtml, esc, paragraphs, entryHtml, sheetHtml, statsHtml, swipeBarHtml } from "./ui.js";
 import { MODELS, DEFAULT_MODEL, playTurn, writeOutline, isReady } from "./gm.js";
 import { fetchModels, priceLabel } from "./openrouter.js";
+import { namesOptionsHtml, styleFromOutline } from "./names.js";
 import { scrollToEnd, showStart, showLatestTurn, keepPlace, nudge } from "./scroll.js";
 import { listCampaigns, getCampaign, saveCampaign, deleteCampaign, loadSettings, saveSettings } from "./storage.js";
 
@@ -108,7 +109,7 @@ $("#new-form").addEventListener("submit", async (e) => {
     id: crypto.randomUUID(),
     title: `${name}'s adventure`,
     created: Date.now(),
-    setup: { style: f.get("style"), world, extra: f.get("world") === "custom" ? "" : f.get("extra").trim() },
+    setup: { style: f.get("style"), world, extra: f.get("world") === "custom" ? "" : f.get("extra").trim(), names: f.get("names") || "auto" },
     character: makeCharacter({ name, cls: f.get("cls"), concept: f.get("concept").trim(), scores: newScores }),
     messages: [], log: [], checkpoints: [], cost: 0,
     secrets: { outline: "", notes: [] },
@@ -282,6 +283,7 @@ async function prepareOutline() {
   try {
     const r = await writeOutline({ campaign: c, settings, storySoFar: midway ? storyText() : "", signal: abort.signal });
     c.secrets = { outline: r.outline, notes: midway ? [] : c.secrets.notes };
+    if ((c.setup.names ?? "auto") === "auto" && !c.setup.namesChosen) c.setup.namesChosen = styleFromOutline(r.outline) ?? undefined;
     c.cost = (c.cost ?? 0) + r.cost;
     await saveCampaign(c);
     note.remove();
@@ -465,6 +467,7 @@ $("#set-or-model").addEventListener("input", describeOrModel);
 
 function openSettings() {
   renderSecrets();
+  if (campaign) { $("#set-names").innerHTML = namesOptionsHtml(campaign.setup); $("#set-names").value = campaign.setup.names ?? "auto"; }
   $("#set-provider").value = settings.provider === "openrouter" ? "openrouter" : "anthropic";
   $("#set-key").value = settings.apiKey ?? "";
   $("#set-or-key").value = settings.orKey ?? "";
@@ -487,9 +490,14 @@ $("#settings").addEventListener("close", () => {
     effort: $("#set-effort").value,
   };
   saveSettings(settings);
+  if (campaign && $("#set-names").value !== (campaign.setup.names ?? "auto")) {
+    campaign.setup.names = $("#set-names").value;
+    saveCampaign(campaign);
+  }
   $("#key-warning").hidden = isReady(settings);
   if (isReady(settings) && campaign && !campaign.log.length && !busy && $("#btn-begin")) beginAdventure();
 });
 
+$("#new-form .names-select").innerHTML = namesOptionsHtml(null);
 renderNewStats();
 renderHome();

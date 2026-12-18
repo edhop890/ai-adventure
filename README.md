@@ -84,6 +84,23 @@ and the Game Master's secret notes follow the version you choose.
 - Undo removes the latest turn with all its versions.
 - Each regeneration costs another turn of usage. Up to 10 versions are kept.
 
+## Names
+
+AI models tend to reuse the same few fantasy names (Elara, Aldric, the Whispering Woods). So
+each world has a **naming style**: Anglo-Saxon, Welsh, Gaelic, Norse, Slavic, Roman, Greek,
+Mediterranean, Ancient Near East, Egyptian, Arabic, Persian, Steppe, Indian, Chinese, Japanese
+and more. Choose one on the new-adventure form, or let the Game Master choose one to suit the
+world when it writes the secret outline. You can change it later in Settings.
+
+Every turn, the game draws a few names at random in that style and hands them to the Game
+Master to use for new people and places. People's names are real historical names; place
+names are made up by the code to sound like the culture's real places. The Game Master is
+also told to avoid the worst clichés, and to invent the world's gods in the same style.
+
+The name lists come from the name bases of
+[Azgaar's Fantasy Map Generator](https://github.com/Azgaar/Fantasy-Map-Generator), used under
+its MIT licence (reproduced in `names-data.js`).
+
 ## The character sheet and the handbook
 
 On a wide screen the character sheet sits beside the story. On a narrow screen (a phone,
@@ -145,6 +162,7 @@ Settings also has a spoiler-protected *Show it* for when you're stuck or finishe
 | `handbook.js`, `handbook.html` | The Player's Handbook, generated from the rules |
 | `panels.js` | The character sheet drawer and the handbook panel |
 | `scroll.js` | Where the story scrolls to: each new reply is shown from its start |
+| `names.js`, `names-data.js` | Naming styles: picks people's names and makes up place names |
 | `storage.js` | Saves campaigns in the browser (IndexedDB) |
 | `vendor/anthropic-sdk.js` | The official Anthropic JavaScript SDK, bundled into one file |
 
