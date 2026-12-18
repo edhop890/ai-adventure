@@ -130,6 +130,7 @@ Settings also has a spoiler-protected *Show it* for when you're stuck or finishe
 | `turn-error.js` | The error messages a turn can end with |
 | `handbook.js`, `handbook.html` | The Player's Handbook, generated from the rules |
 | `panels.js` | The character sheet drawer and the handbook panel |
+| `scroll.js` | Where the story scrolls to: each new reply is shown from its start |
 | `storage.js` | Saves campaigns in the browser (IndexedDB) |
 | `vendor/anthropic-sdk.js` | The official Anthropic JavaScript SDK, bundled into one file |
 

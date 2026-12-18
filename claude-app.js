@@ -3,6 +3,7 @@
 // and campaigns are saved in the page's private database (the "db" capability).
 import { CLASSES, rollAbilityScores, makeCharacter, sheetText, ensureCharacter } from "./rules.js";
 import { TOOLS, systemPrompt, outlinePrompt } from "./prompt.js";
+import { scrollToEnd, showStart, showLatestTurn, nudge } from "./scroll.js";
 import { executeTool } from "./engine.js";
 import { classInfoHtml, esc, entryHtml, sheetHtml, statsHtml } from "./ui.js";
 
@@ -176,8 +177,8 @@ function openCampaign(c) {
   $("#sheet").innerHTML = sheetHtml(c.character);
   show("play");
   setBusy(false);
-  scrollDown();
-  $("#action").focus();
+  showLatestTurn(); // pick up reading at the start of the last reply
+  $("#action").focus({ preventScroll: true });
   if (c.turns.length && !c.secrets.outline) {
     $("#log").insertAdjacentHTML("beforeend", entryHtml({ kind: "notice",
       text: "Tip: this adventure began before secret outlines existed. To help the Game Master keep its mysteries straight, open Settings and choose “Prepare one from the story so far”." }));
@@ -195,11 +196,11 @@ async function beginAdventure() {
   takeTurn(OPENING, { opening: true });
 }
 
-function scrollDown() {
-  const log = $("#log");
-  log.scrollTop = log.scrollHeight;
-  if (window.innerWidth <= 800) window.scrollTo(0, document.body.scrollHeight);
-}
+// While a turn is waiting for the Game Master, the story follows the newest entry. When the
+// reply begins, its start is shown at the top and the page stops moving, so the player reads
+// from the top at their own pace.
+let follow = true;
+function scrollDown() { if (follow) scrollToEnd(); else nudge(); }
 
 function setBusy(on) {
   busy = on;
@@ -335,11 +336,15 @@ async function takeTurn(text, { opening = false } = {}) {
   const marks = [];
   let full = "";
   const player = opening ? null : text;
+  follow = true;
   const draw = () => {
     box.innerHTML = (player ? entryHtml({ kind: "player", text: player }) : "")
       + interleave(full, marks).map(entryHtml).join("")
       + `<div class="entry thinking">The Game Master is ${full ? "writing" : "thinking"}</div>`;
-    scrollDown();
+    if (follow && (full || marks.length)) {
+      follow = false; // the reply has begun: show its start, then leave the page alone
+      showStart(() => box.children[player ? 1 : 0]); // box is redrawn as text arrives, so look it up each time
+    } else scrollDown();
   };
   draw();
 
@@ -384,6 +389,7 @@ async function takeTurn(text, { opening = false } = {}) {
     }
   } catch (e) {
     // Nothing is kept: the story and sheet go back to how they were, and the player gets their text back.
+    follow = true;
     box.remove();
     $("#sheet").innerHTML = sheetHtml(campaign.character);
     if (!opening) $("#action").value = text;
@@ -399,6 +405,7 @@ async function takeTurn(text, { opening = false } = {}) {
     abort = null;
     setBusy(false);
     scrollDown();
+    follow = true;
   }
 }
 

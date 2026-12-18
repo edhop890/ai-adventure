@@ -145,7 +145,13 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 @media (max-width: 560px) {
   .brand-text, .campaign-title { display: none; }
   .topbar { gap: .4em; padding: .4em .6em; }
-  .topbar button, .topbar .button { padding: .4em .6em; }
+  .topbar button, .topbar .button { padding: .4em .55em; }
+  .topbar > * { white-space: nowrap; }
+}
+.topbar .short { display: none; }
+@media (max-width: 440px) {
+  .topbar .long { display: none; }
+  .topbar .short { display: inline; }
 }
 
 /* The Player's Handbook */

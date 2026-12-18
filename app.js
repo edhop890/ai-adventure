@@ -2,6 +2,7 @@ import { CLASSES, rollAbilityScores, makeCharacter, ensureCharacter } from "./ru
 import { classInfoHtml, esc, paragraphs, entryHtml, sheetHtml, statsHtml } from "./ui.js";
 import { MODELS, DEFAULT_MODEL, playTurn, writeOutline, isReady } from "./gm.js";
 import { fetchModels, priceLabel } from "./openrouter.js";
+import { scrollToEnd, showStart, showLatestTurn, keepPlace, nudge } from "./scroll.js";
 import { listCampaigns, getCampaign, saveCampaign, deleteCampaign, loadSettings, saveSettings } from "./storage.js";
 
 const $ = (sel) => document.querySelector(sel);
@@ -135,7 +136,8 @@ function openCampaign(c) {
   renderSheet(c.character);
   show("play");
   setBusy(false);
-  $("#action").focus();
+  showLatestTurn(); // pick up reading at the start of the last reply
+  $("#action").focus({ preventScroll: true });
 }
 
 function renderLog() {
@@ -143,10 +145,15 @@ function renderLog() {
   scrollDown();
 }
 
-function scrollDown() {
-  const log = $("#log");
-  log.scrollTop = log.scrollHeight;
-  if (window.innerWidth <= 800) window.scrollTo(0, document.body.scrollHeight);
+// While a turn is waiting for the Game Master, the story follows the newest entry. When the
+// reply begins, its start is shown at the top and the page stops moving, so the player reads
+// from the top at their own pace.
+let follow = true;
+function scrollDown() { if (follow) scrollToEnd(); else nudge(); }
+function replyStarted(el) {
+  if (!follow) return;
+  follow = false;
+  showStart(el);
 }
 
 function appendEntry(html) {
@@ -229,6 +236,7 @@ async function takeTurn(text, { hidden = false } = {}) {
   if (playerEv) appendEntry(entryHtml(playerEv));
   let thinkingEl = null;
   const els = new Map();
+  follow = true;
   abort = new AbortController();
 
   const ui = {
@@ -237,11 +245,12 @@ async function takeTurn(text, { hidden = false } = {}) {
       if (!on && thinkingEl) { thinkingEl.remove(); thinkingEl = null; }
     },
     gmText(ev) {
-      if (!els.has(ev)) els.set(ev, appendEntry(`<div class="entry gm"></div>`));
+      const isNew = !els.has(ev);
+      if (isNew) els.set(ev, appendEntry(`<div class="entry gm"></div>`));
       els.get(ev).innerHTML = paragraphs(ev.text);
-      scrollDown();
+      if (isNew) replyStarted(els.get(ev)); else scrollDown();
     },
-    event(ev) { appendEntry(entryHtml(ev)); },
+    event(ev) { replyStarted(appendEntry(entryHtml(ev))); },
     sheet(ch) { renderSheet(ch); },
   };
 
@@ -257,10 +266,11 @@ async function takeTurn(text, { hidden = false } = {}) {
     campaign.log = [...campaign.log, ...(playerEv ? [playerEv] : []), ...r.events];
     campaign.cost = (campaign.cost ?? 0) + r.cost;
     await saveCampaign(campaign);
-    renderLog();
+    keepPlace(renderLog); // the player stays where they are reading
     renderSheet(campaign.character);
   } catch (err) {
     // Nothing was saved: put the story back as it was and give the player their text back.
+    follow = true;
     renderLog();
     renderSheet(campaign.character);
     if (!hidden) $("#action").value = text;
@@ -273,6 +283,7 @@ async function takeTurn(text, { hidden = false } = {}) {
     console.error(err);
   } finally {
     abort = null;
+    follow = true;
     setBusy(false);
     updateCost();
   }
