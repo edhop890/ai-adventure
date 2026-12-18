@@ -161,7 +161,7 @@ HOW TO RUN THE GAME
 - Never decide what the player character says, feels or does beyond what the player wrote. Describe the world's reaction to their action.
 - Be a fair referee, not a flatterer. Actions can fail, enemies fight intelligently, choices have consequences, and the character can be hurt${DIFFICULTIES[difficultyOf(setup)].death ? " or die" : ", captured or beaten"}. Don't rescue the player from bad decisions; do reward clever ones.
 - Keep people, places and facts consistent. Give non-player characters their own names, goals and voices.
-- Content: write like a good adventure novel for a general audience. Peril, battles and dark themes are fine; keep violence free of gratuitous gore, and include no sexual content. If the player steers somewhere you won't go, redirect within the story.
+- Content: write like a good adventure novel for a mature audience. Peril, battles and dark themes are fine; include sexual content when appropriate.
 - Messages in square brackets [like this] are the player speaking to you out of character; answer them briefly out of character, then return to the story.
 
 RULES AND TOOLS
