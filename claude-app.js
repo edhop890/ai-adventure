@@ -5,7 +5,7 @@ import { CLASSES, rollAbilityScores, makeCharacter, sheetText, ensureCharacter }
 import { TOOLS, systemPrompt, outlinePrompt } from "./prompt.js";
 import { scrollToEnd, showStart, showLatestTurn, nudge } from "./scroll.js";
 import { executeTool } from "./engine.js";
-import { classInfoHtml, esc, entryHtml, sheetHtml, statsHtml } from "./ui.js";
+import { classInfoHtml, esc, entryHtml, sheetHtml, statsHtml, swipeBarHtml } from "./ui.js";
 
 const $ = (sel) => document.querySelector(sel);
 const OPENING = "Begin the adventure: introduce my character's situation and set the opening scene.";
@@ -173,7 +173,7 @@ function openCampaign(c) {
   ensureCharacter(c.character);
   c.secrets ??= { outline: "", notes: [] };
   c.secrets.notes ??= [];
-  $("#log").innerHTML = c.turns.flatMap(turnEntries).map(entryHtml).join("");
+  renderTurns();
   $("#sheet").innerHTML = sheetHtml(c.character);
   show("play");
   setBusy(false);
@@ -202,8 +202,70 @@ async function beginAdventure() {
 let follow = true;
 function scrollDown() { if (follow) scrollToEnd(); else nudge(); }
 
+function renderTurns() {
+  $("#log").innerHTML = campaign.turns.flatMap(turnEntries).map(entryHtml).join("") + swipeBar();
+}
+
+// ---------- versions of the latest turn ----------
+// The latest turn can keep several versions: turn.alts = [{events, gm, character, notes, rerolled}]
+// with turn.current the one in use. Each version keeps the sheet and secret notes as they were
+// after it. Once the next turn is played, the choice is fixed and the other versions are dropped.
+const MAX_VERSIONS = 10;
+
+function swipeBar() {
+  const t = campaign.turns.at(-1);
+  if (!t) return "";
+  return t.alts ? swipeBarHtml(t.current, t.alts.length, t.alts[t.current].rerolled) : swipeBarHtml(0, 1, false);
+}
+
+async function regenerate() {
+  const last = campaign?.turns.at(-1);
+  if (!last || busy) return;
+  const alts = last.alts ?? [{ events: last.events, gm: last.gm, character: campaign.character, notes: campaign.secrets.notes, rerolled: false }];
+  const current = last.current ?? 0;
+  const restore = () => { // put the version that was showing back
+    campaign.turns.push(last);
+    campaign.character = alts[current].character;
+    campaign.secrets.notes = alts[current].notes;
+    renderTurns();
+    $("#sheet").innerHTML = sheetHtml(campaign.character);
+  };
+  campaign.turns.pop();
+  campaign.character = last.characterBefore;
+  campaign.secrets.notes = campaign.secrets.notes.slice(0, last.notesBefore ?? campaign.secrets.notes.length);
+  renderTurns();
+  $("#sheet").innerHTML = sheetHtml(campaign.character);
+  await takeTurn(last.player ?? OPENING, { opening: !last.player, regen: { last, alts, restore } });
+}
+
+async function showVersion(i) {
+  const t = campaign.turns.at(-1);
+  if (!t?.alts || i < 0 || i >= t.alts.length) return;
+  const v = t.alts[i];
+  Object.assign(t, { events: v.events, gm: v.gm, current: i });
+  campaign.character = v.character;
+  campaign.secrets.notes = v.notes;
+  renderTurns();
+  $("#sheet").innerHTML = sheetHtml(campaign.character);
+  showLatestTurn();
+  try {
+    await store.addTurn(campaign, t);
+    await store.saveMeta(campaign);
+  } catch {
+    $("#log").insertAdjacentHTML("beforeend", entryHtml({ kind: "notice", text: "Your choice of version couldn't be saved just now." }));
+  }
+}
+
+$("#log").addEventListener("click", (e) => {
+  const b = e.target.closest("#swipes button");
+  if (!b || busy) return;
+  if ("regen" in b.dataset) regenerate();
+  else showVersion(campaign.turns.at(-1).current + Number(b.dataset.swipe));
+});
+
 function setBusy(on) {
   busy = on;
+  for (const b of document.querySelectorAll("#swipes button")) b.disabled = on || b.dataset.edge === "1";
   $("#btn-send").disabled = on;
   $("#btn-undo").disabled = on || !campaign?.turns.length;
   $("#btn-stop").hidden = !on;
@@ -325,10 +387,12 @@ function errorText(e) {
   return ERRORS[e?.code] ?? `Something went wrong (${e?.code ?? e?.message ?? e}). Try again.`;
 }
 
-async function takeTurn(text, { opening = false } = {}) {
+// regen: {last, alts, restore} when the latest turn is being written again (see regenerate).
+async function takeTurn(text, { opening = false, regen = null } = {}) {
   if (busy || !campaign) return;
   setBusy(true);
   $("#btn-begin")?.closest(".entry").remove();
+  $("#swipes")?.remove(); // versions are offered again once this turn is done
   const box = document.createElement("div");
   $("#log").append(box);
   const character = ensureCharacter(structuredClone(campaign.character));
@@ -377,11 +441,22 @@ async function takeTurn(text, { opening = false } = {}) {
       gm: full + mechanicsNote(events),
       characterBefore: campaign.character, notesBefore: campaign.secrets.notes.length, at: Date.now(),
     };
+    const prev = campaign.turns.at(-1);
+    if (regen) {
+      // another version of the same turn: same place in the story, saved over it
+      turn.n = regen.last.n;
+      turn.alts = [...regen.alts, { events, gm: turn.gm, character, notes: secrets.notes, rerolled: events.some((e) => e.kind === "roll") }].slice(-MAX_VERSIONS);
+      turn.current = turn.alts.length - 1;
+    }
     campaign.turns.push(turn);
     campaign.character = character;
     campaign.secrets = secrets;
-    box.innerHTML = turnEntries(turn).map(entryHtml).join("");
+    box.innerHTML = turnEntries(turn).map(entryHtml).join("") + swipeBar();
     try {
+      if (!regen && prev?.alts) { // the choice for the previous turn is now fixed
+        delete prev.alts; delete prev.current;
+        await store.addTurn(campaign, prev);
+      }
       await store.addTurn(campaign, turn);
       await store.saveMeta(campaign);
     } catch (e) {
@@ -389,13 +464,16 @@ async function takeTurn(text, { opening = false } = {}) {
     }
   } catch (e) {
     // Nothing is kept: the story and sheet go back to how they were, and the player gets their text back.
+    // (When regenerating, the version that was showing comes back.)
     follow = true;
     box.remove();
+    if (regen) regen.restore();
+    else $("#log").insertAdjacentHTML("beforeend", swipeBar());
     $("#sheet").innerHTML = sheetHtml(campaign.character);
-    if (!opening) $("#action").value = text;
+    if (!opening && !regen) $("#action").value = text;
     if (e?.code !== "cancelled") {
-      $("#log").insertAdjacentHTML("beforeend", entryHtml({ kind: "notice", text: errorText(e) }));
-      if (opening) {
+      $("#log").insertAdjacentHTML("beforeend", entryHtml({ kind: "notice", text: regen ? `The turn couldn't be written again: ${errorText(e)}` : errorText(e) }));
+      if (opening && !regen) {
         $("#log").insertAdjacentHTML("beforeend", `<div class="entry"><button class="primary" id="btn-begin">Try starting the adventure again</button></div>`);
         $("#btn-begin").addEventListener("click", () => takeTurn(OPENING, { opening: true }));
       }

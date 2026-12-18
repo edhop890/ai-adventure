@@ -1,5 +1,5 @@
 import { CLASSES, rollAbilityScores, makeCharacter, ensureCharacter } from "./rules.js";
-import { classInfoHtml, esc, paragraphs, entryHtml, sheetHtml, statsHtml } from "./ui.js";
+import { classInfoHtml, esc, paragraphs, entryHtml, sheetHtml, statsHtml, swipeBarHtml } from "./ui.js";
 import { MODELS, DEFAULT_MODEL, playTurn, writeOutline, isReady } from "./gm.js";
 import { fetchModels, priceLabel } from "./openrouter.js";
 import { scrollToEnd, showStart, showLatestTurn, keepPlace, nudge } from "./scroll.js";
@@ -141,9 +141,82 @@ function openCampaign(c) {
 }
 
 function renderLog() {
-  $("#log").innerHTML = campaign.log.map(entryHtml).join("");
+  $("#log").innerHTML = campaign.log.map(entryHtml).join("") + swipeBar();
   scrollDown();
 }
+
+// ---------- versions of the latest turn ----------
+// campaign.swipes = {cp, versions: [{messages, log, character, notes, rerolled}], current}
+// holds every version of the latest turn: what it added to the story and what the sheet and
+// secret notes were after it. cp is the number of checkpoints when it was made, so it is only
+// used while that turn is still the latest. A new turn or Undo fixes the choice and drops it.
+const MAX_VERSIONS = 10;
+const lastCheckpoint = () => campaign?.checkpoints?.at(-1);
+
+function swipes() {
+  const s = campaign.swipes;
+  return s && s.cp === campaign.checkpoints?.length ? s : null;
+}
+
+function swipeBar() {
+  const cp = lastCheckpoint();
+  if (!cp || campaign.log.length <= cp.log) return ""; // no turn yet, or it's being rewritten
+  const s = swipes();
+  return s ? swipeBarHtml(s.current, s.versions.length, s.versions[s.current].rerolled) : swipeBarHtml(0, 1, false);
+}
+
+// This turn as it stands now, as a version.
+// rerolled: a regenerated version whose dice were rolled again (shown as a note on it).
+function currentVersion(cp, regenerated) {
+  const log = campaign.log.slice(cp.log);
+  return {
+    messages: campaign.messages.slice(cp.messages), log,
+    character: campaign.character, notes: campaign.secrets.notes,
+    rerolled: regenerated && log.some((e) => e.kind === "roll"),
+  };
+}
+
+// Puts the story, sheet and notes back to how they were before the latest turn.
+function rollBack(cp) {
+  campaign.messages = campaign.messages.slice(0, cp.messages);
+  campaign.log = campaign.log.slice(0, cp.log);
+  campaign.character = cp.character;
+  if (cp.secrets) campaign.secrets = { outline: campaign.secrets.outline, notes: campaign.secrets.notes.slice(0, cp.secrets.notes.length) };
+}
+
+function applyVersion(i) {
+  const cp = lastCheckpoint(), s = swipes(), v = s.versions[i];
+  rollBack(cp);
+  campaign.messages = [...campaign.messages, ...v.messages];
+  campaign.log = [...campaign.log, ...v.log];
+  campaign.character = v.character;
+  campaign.secrets = { outline: campaign.secrets.outline, notes: v.notes };
+  s.current = i;
+}
+
+async function regenerate() {
+  const cp = lastCheckpoint();
+  if (!cp || busy || !isReady(settings)) { if (!isReady(settings)) openSettings(); return; }
+  campaign.swipes = swipes() ?? { cp: campaign.checkpoints.length, versions: [currentVersion(cp, false)], current: 0 };
+  rollBack(cp);
+  renderLog();
+  renderSheet(campaign.character);
+  await takeTurn(cp.text || OPENING, { hidden: !cp.text, regenerating: true });
+}
+
+$("#log").addEventListener("click", async (e) => {
+  const b = e.target.closest("#swipes button");
+  if (!b || busy) return;
+  if ("regen" in b.dataset) return regenerate();
+  const s = swipes();
+  const i = s.current + Number(b.dataset.swipe);
+  if (i < 0 || i >= s.versions.length) return;
+  applyVersion(i);
+  await saveCampaign(campaign);
+  renderLog();
+  renderSheet(campaign.character);
+  showLatestTurn();
+});
 
 // While a turn is waiting for the Game Master, the story follows the newest entry. When the
 // reply begins, its start is shown at the top and the page stops moving, so the player reads
@@ -168,6 +241,7 @@ function renderSheet(ch) {
 
 function setBusy(on) {
   busy = on;
+  for (const b of document.querySelectorAll("#swipes button")) b.disabled = on || b.dataset.edge === "1";
   $("#btn-send").disabled = on;
   $("#btn-undo").disabled = on || !campaign?.checkpoints?.length;
   $("#btn-stop").hidden = !on;
@@ -228,7 +302,9 @@ async function prepareOutline() {
   }
 }
 
-async function takeTurn(text, { hidden = false } = {}) {
+// regenerating: the latest turn has been rolled back and is being written again; the new
+// reply is added as another version of it instead of as a new turn.
+async function takeTurn(text, { hidden = false, regenerating = false } = {}) {
   if (busy) return;
   if (!isReady(settings)) { openSettings(); return; }
   setBusy(true);
@@ -256,27 +332,38 @@ async function takeTurn(text, { hidden = false } = {}) {
 
   try {
     const r = await playTurn({ campaign, settings, playerText: text, signal: abort.signal, ui });
-    campaign.checkpoints = [...(campaign.checkpoints ?? []), {
-      messages: campaign.messages.length, log: campaign.log.length,
-      character: campaign.character, secrets: campaign.secrets, cost: campaign.cost, text: hidden ? "" : text,
-    }].slice(-50);
+    if (!regenerating) {
+      campaign.checkpoints = [...(campaign.checkpoints ?? []), {
+        messages: campaign.messages.length, log: campaign.log.length,
+        character: campaign.character, secrets: campaign.secrets, cost: campaign.cost, text: hidden ? "" : text,
+      }].slice(-50);
+      delete campaign.swipes; // the choice of version for the previous turn is now fixed
+    }
     campaign.messages = r.messages;
     campaign.character = r.character;
     campaign.secrets = r.secrets;
     campaign.log = [...campaign.log, ...(playerEv ? [playerEv] : []), ...r.events];
     campaign.cost = (campaign.cost ?? 0) + r.cost;
+    if (regenerating) {
+      const s = campaign.swipes;
+      s.versions.push(currentVersion(lastCheckpoint(), true));
+      if (s.versions.length > MAX_VERSIONS) s.versions.splice(0, s.versions.length - MAX_VERSIONS);
+      s.current = s.versions.length - 1;
+    }
     await saveCampaign(campaign);
     keepPlace(renderLog); // the player stays where they are reading
     renderSheet(campaign.character);
   } catch (err) {
     // Nothing was saved: put the story back as it was and give the player their text back.
+    // (When regenerating, the version that was showing comes back.)
     follow = true;
+    if (regenerating) applyVersion(campaign.swipes.current);
     renderLog();
     renderSheet(campaign.character);
-    if (!hidden) $("#action").value = text;
+    if (!hidden && !regenerating) $("#action").value = text;
     if (err.kind !== "aborted") {
-      appendEntry(entryHtml({ kind: "notice", text: err.message }));
-      if (hidden) appendEntry(`<div class="entry"><button id="btn-retry-open" class="primary">Try starting the adventure again</button></div>`)
+      appendEntry(entryHtml({ kind: "notice", text: regenerating ? `The turn couldn't be written again: ${err.message}` : err.message }));
+      if (hidden && !regenerating) appendEntry(`<div class="entry"><button id="btn-retry-open" class="primary">Try starting the adventure again</button></div>`)
         .querySelector("button").addEventListener("click", () => takeTurn(OPENING, { hidden: true }));
     }
     if (err.kind === "auth") openSettings();
@@ -304,12 +391,9 @@ $("#btn-stop").addEventListener("click", () => abort?.abort());
 $("#btn-undo").addEventListener("click", async () => {
   const cp = campaign.checkpoints?.at(-1);
   if (!cp || busy) return;
+  rollBack(cp); // drops only the notes that turn added (the outline itself is kept, even if rewritten since)
   campaign.checkpoints = campaign.checkpoints.slice(0, -1);
-  campaign.messages = campaign.messages.slice(0, cp.messages);
-  campaign.log = campaign.log.slice(0, cp.log);
-  campaign.character = cp.character;
-  // drop only the notes that turn added (the outline itself is kept, even if rewritten since)
-  if (cp.secrets) campaign.secrets = { outline: campaign.secrets.outline, notes: campaign.secrets.notes.slice(0, cp.secrets.notes.length) };
+  delete campaign.swipes; // every version of the undone turn goes with it
   campaign.cost = cp.cost;   // the money was spent, but this keeps the counter tied to the story
   await saveCampaign(campaign);
   renderLog();

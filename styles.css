@@ -181,3 +181,9 @@ dialog.wide { width: min(900px, 96vw); }
   .handbook h2 { break-after: avoid; }
   .handbook tr { break-inside: avoid; }
 }
+
+/* Versions of the latest reply */
+.entry.swipes { display: flex; align-items: center; gap: .5em; flex-wrap: wrap; font-family: system-ui, sans-serif; font-size: .85em; color: var(--muted); margin-top: -.3em; }
+.entry.swipes button { padding: .25em .6em; }
+.entry.swipes .count { min-width: 3.2em; text-align: center; }
+.entry.swipes .rerolled { font-style: italic; }

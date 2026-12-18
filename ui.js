@@ -88,3 +88,15 @@ export function classInfoHtml(cls) {
     `Starts with ${c.items.slice(0, 3).join(", ")} and more.`,
   ].filter(Boolean).map(esc).join(" ");
 }
+
+// The bar under the latest reply: flip between versions of it, or ask for another.
+// i is the version shown (from 0), n how many there are.
+export function swipeBarHtml(i, n, rerolled) {
+  const arrows = n > 1 ? `
+    <button type="button" data-swipe="-1" title="Previous version" aria-label="Previous version"${i <= 0 ? ` disabled data-edge="1"` : ""}>◀</button>
+    <span class="count" aria-live="polite">${i + 1} / ${n}</span>
+    <button type="button" data-swipe="1" title="Next version" aria-label="Next version"${i >= n - 1 ? ` disabled data-edge="1"` : ""}>▶</button>` : "";
+  return `<div class="entry swipes" id="swipes">${arrows}
+    <button type="button" data-regen title="Ask the Game Master to write this turn again. Its dice are rolled again too.">↻ Regenerate</button>
+    ${rerolled ? `<span class="rerolled" title="This version's dice were rolled again">🎲 dice re-rolled</span>` : ""}</div>`;
+}

@@ -70,6 +70,20 @@ makes the repeated part about ten times cheaper. Rough guide for a 100-turn
 evening: around $1–3 on Claude Opus 5.5, less on Sonnet 5.5, pennies on Haiku 5.5.
 You can switch model and thinking effort in Settings at any time.
 
+## Regenerating a turn
+
+Under the latest reply, **↻ Regenerate** asks the Game Master to write that turn again, with
+the same action from you. The ◀ ▶ arrows flip between the versions, and you carry on from
+whichever one is showing. Each version keeps its own results: hit points, spell slots, items
+and the Game Master's secret notes follow the version you choose.
+
+- Regenerating rolls the dice again. A version whose dice were rolled again is marked
+  *dice re-rolled*.
+- Only the latest turn can be regenerated. Once you send your next action, the choice is
+  fixed and the other versions are dropped.
+- Undo removes the latest turn with all its versions.
+- Each regeneration costs another turn of usage. Up to 10 versions are kept.
+
 ## The character sheet and the handbook
 
 On a wide screen the character sheet sits beside the story. On a narrow screen (a phone,
