@@ -453,7 +453,10 @@ function errorText(e) {
   if (e?.code === "rate_limited") return e.reason === "usage_limit"
     ? "You've reached your Claude usage limit for now. Try again later."
     : "Too many requests at once. Wait a moment and try again.";
-  return ERRORS[e?.code] ?? `Something went wrong (${e?.code ?? e?.message ?? e}). Try again.`;
+  // For a malformed or refused request, the message is the only clue to the cause: show it.
+  const detail = e?.message ? ` ${String(e.message).slice(0, 400)}` : "";
+  if (e?.code === "invalid_request" || e?.code === "transform_error") return `Claude couldn't accept the request (${e.code}).${detail}`;
+  return ERRORS[e?.code] ?? `Something went wrong (${e?.code ?? e?.message ?? e}).${detail} Try again.`;
 }
 
 // regen: {last, alts, restore} when the latest turn is being written again (see regenerate).
