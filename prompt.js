@@ -115,16 +115,16 @@ export const TOOLS = [
           attitude: { type: "string", description: "One or two words on how they feel about the hero, e.g. friendly, wary, hostile, in your debt." },
           note: { type: "string", description: "Who they are and what the hero knows of them, in a sentence." },
         }, required: ["name"], additionalProperties: false } },
-        places: { type: "array", description: "Places the hero has been to or heard of, and the routes between them. Record each new place when it's first named, and set here when the hero arrives somewhere.", items: { type: "object", properties: {
+        places: { type: "array", description: "Places the hero has been to or heard of (the ways between them go in routes). Record each new place when it's first named, and set here when the hero arrives somewhere.", items: { type: "object", properties: {
           name: { type: "string" },
           region: { type: "string", description: "The wider land or region it belongs to, the same wording each time, e.g. \"the Vale of Ardh\"." },
           description: { type: "string", description: "What it is, in a short phrase, e.g. \"walled market town on the river\"." },
           visited: { type: "boolean", description: "True once the hero has been there." },
           here: { type: "boolean", description: "True when the hero arrives there: it becomes their current place." },
-          links: { type: "array", description: "Roads and routes from here to other places, with how far or how, e.g. {to: \"Caer Arth\", how: \"two days' ride north\"}.", items: { type: "object", properties: {
-            to: { type: "string" }, how: { type: "string" },
-          }, required: ["to"], additionalProperties: false } },
         }, required: ["name"], additionalProperties: false } },
+        routes: { type: "array", description: "Roads and routes between places, with how far or how, e.g. {from: \"Abermor\", to: \"Caer Arth\", how: \"two days' ride north\"}. Places not yet recorded are added as heard of.", items: { type: "object", properties: {
+          from: { type: "string" }, to: { type: "string" }, how: { type: "string" },
+        }, required: ["from", "to"], additionalProperties: false } },
         promises: { type: "array", items: { type: "object", properties: {
           text: { type: "string", description: "Who owes what to whom, e.g. \"Promised the miller to bring back his son\"." },
           status: { type: "string", enum: ["open", "kept", "broken"] },

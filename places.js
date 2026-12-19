@@ -19,15 +19,28 @@ export function ensurePlaces(ch) {
 const find = (ch, name) => ch.places.find((p) => key(p.name) === key(name));
 
 /** The places part of update_journal. Returns the changes, as short lines for the story log. */
-export function applyPlaces(ch, list) {
+// routes: [{from, to, how}]. A place's own links (the older form) are read too.
+export function applyPlaces(ch, list, routes = []) {
   ensurePlaces(ch);
   if (!Array.isArray(list)) throw new Error("places must be a list.");
-  const found = [], heard = [], routes = [];
+  if (!Array.isArray(routes)) throw new Error("routes must be a list.");
+  const found = [], heard = [], routes_ = []; // routes_: the new routes, for the log
   let arrived = "";
   const add = (name, fields) => {
     const p = { name: clip(name, 60), region: "", desc: "", visited: false, links: [], ...fields };
     ch.places.push(p);
     return p;
+  };
+  // A route between p and the place named to, added once whichever end it's recorded on.
+  const link = (p, toName, howText) => {
+    const to = clip(toName, 60);
+    if (!to || key(to) === key(p.name)) return;
+    let q = find(ch, to);
+    if (!q) { q = add(to, { region: p.region }); heard.push(q.name); }
+    const how = clip(howText, 60);
+    const existing = p.links.find((x) => key(x.to) === key(q.name)) ?? q.links.find((x) => key(x.to) === key(p.name));
+    if (existing) { if (how) existing.how = how; }
+    else { p.links.push({ to: q.name, how }); routes_.push(`${p.name} to ${q.name}`); }
   };
   for (const item of list) {
     const name = clip(item?.name, 60);
@@ -40,16 +53,14 @@ export function applyPlaces(ch, list) {
     if (item.description) p.desc = clip(item.description, 200);
     if (going) p.visited = true;
     if (item.here && key(ch.here) !== key(p.name)) { ch.here = p.name; arrived = p.name; }
-    for (const l of item.links ?? []) {
-      const to = clip(l?.to, 60);
-      if (!to || key(to) === key(p.name)) continue;
-      let q = find(ch, to);
-      if (!q) { q = add(to, { region: p.region }); heard.push(q.name); }
-      const how = clip(l.how, 60);
-      const existing = p.links.find((x) => key(x.to) === key(q.name)) ?? q.links.find((x) => key(x.to) === key(p.name));
-      if (existing) { if (how) existing.how = how; }
-      else { p.links.push({ to: q.name, how }); routes.push(`${p.name} to ${q.name}`); }
-    }
+    for (const l of item.links ?? []) link(p, l?.to, l?.how);
+  }
+  for (const r of routes) {
+    const from = clip(r?.from, 60);
+    if (!from || !clip(r?.to, 60)) throw new Error("Each route needs from and to.");
+    let p = find(ch, from);
+    if (!p) { p = add(from, {}); heard.push(p.name); }
+    link(p, r.to, r.how);
   }
   // Past the limit, forget the oldest places only heard of, then the oldest visited ones.
   while (ch.places.length > MAX_PLACES) {
@@ -63,7 +74,7 @@ export function applyPlaces(ch, list) {
     arrived ? `You are at ${arrived}` : "",
     others.length ? `New place${others.length > 1 ? "s" : ""}: ${list3(others)}` : "",
     heard.length ? `Heard of: ${list3(heard)}` : "",
-    routes.length === 1 ? `Route: ${routes[0]}` : routes.length ? `${routes.length} routes on the map` : "",
+    routes_.length === 1 ? `Route: ${routes_[0]}` : routes_.length ? `${routes_.length} routes on the map` : "",
   ].filter(Boolean);
 }
 

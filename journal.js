@@ -30,7 +30,7 @@ function cap(list, max, finished) {
 /** The update_journal tool. Returns the changes, as short lines for the story log. */
 export function applyJournal(ch, input) {
   const j = ensureJournal(ch);
-  const changes = input.places === undefined ? [] : applyPlaces(ch, input.places);
+  const changes = input.places === undefined && input.routes === undefined ? [] : applyPlaces(ch, input.places ?? [], input.routes ?? []);
   const arr = (v, field) => {
     if (v === undefined || v === null) return [];
     if (!Array.isArray(v)) throw new Error(`${field} must be a list.`);
