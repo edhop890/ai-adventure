@@ -135,6 +135,7 @@
       <div class="tabs" role="tablist">
         <button type="button" role="tab" data-tab="sheet" aria-selected="true">Character</button>
         <button type="button" role="tab" data-tab="journal-tab" aria-selected="false">Journal</button>
+        <button type="button" role="tab" data-tab="map-tab" aria-selected="false">Map</button>
       </div>
       <div id="sheet" class="tab-body"></div>
       <div id="journal-tab" class="tab-body" hidden>
@@ -144,11 +145,22 @@
         <h4>The story so far</h4>
         <div id="chapters"></div>
       </div>
+      <div id="map-tab" class="tab-body" hidden>
+        <div class="row map-head"><h3>Places</h3><button type="button" id="btn-map-large">⤢ Larger</button></div>
+        <div id="map"></div>
+      </div>
     </aside>
     <div class="sheet-backdrop" id="sheet-backdrop"></div>
   </main>
 
   <!-- Settings -->
+  <dialog id="map-dialog" class="wide" aria-label="Places">
+    <div class="panel map-panel">
+      <div class="row map-head"><h3>Places</h3><button type="button" id="btn-map-close">✕ Close</button></div>
+      <div id="map-large"></div>
+    </div>
+  </dialog>
+
   <dialog id="settings">
     <form method="dialog" class="panel">
       <h2>Settings</h2>

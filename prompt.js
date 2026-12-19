@@ -95,7 +95,7 @@ export const TOOLS = [
     name: "update_journal",
     description:
       "Keep the hero's journal, which the player reads. Record what the hero now knows, as it happens: a quest taken up, completed or failed; a clue found; " +
-      "a notable person met, or a change in how they feel about the hero; a promise or debt made, kept or broken. Only what the hero has seen or been told, " +
+      "a notable person met, or a change in how they feel about the hero; a promise or debt made, kept or broken; a place reached or heard of, and the routes between places. Only what the hero has seen or been told, " +
       "never your secrets (those go in record_secret). Use the same title, name or wording to update an entry. Several entries can go in one call.",
     input_schema: {
       type: "object",
@@ -110,6 +110,16 @@ export const TOOLS = [
           name: { type: "string" },
           attitude: { type: "string", description: "One or two words on how they feel about the hero, e.g. friendly, wary, hostile, in your debt." },
           note: { type: "string", description: "Who they are and what the hero knows of them, in a sentence." },
+        }, required: ["name"], additionalProperties: false } },
+        places: { type: "array", description: "Places the hero has been to or heard of, and the routes between them. Record each new place when it's first named, and set here when the hero arrives somewhere.", items: { type: "object", properties: {
+          name: { type: "string" },
+          region: { type: "string", description: "The wider land or region it belongs to, the same wording each time, e.g. \"the Vale of Ardh\"." },
+          description: { type: "string", description: "What it is, in a short phrase, e.g. \"walled market town on the river\"." },
+          visited: { type: "boolean", description: "True once the hero has been there." },
+          here: { type: "boolean", description: "True when the hero arrives there: it becomes their current place." },
+          links: { type: "array", description: "Roads and routes from here to other places, with how far or how, e.g. {to: \"Caer Arth\", how: \"two days' ride north\"}.", items: { type: "object", properties: {
+            to: { type: "string" }, how: { type: "string" },
+          }, required: ["to"], additionalProperties: false } },
         }, required: ["name"], additionalProperties: false } },
         promises: { type: "array", items: { type: "object", properties: {
           text: { type: "string", description: "Who owes what to whom, e.g. \"Promised the miller to bring back his son\"." },
@@ -198,7 +208,7 @@ RULES AND TOOLS
 - The app runs the rules; you never invent a roll or a bonus. Use attack for the player's weapon attacks, use_ability for their spells and features, check for their skill checks, ability checks and saving throws, and enemy_attack when an enemy attacks them. You only name the action and set the numbers that belong to the world: the target's armour class, the difficulty, the enemy's bonus and damage.
 - The player's latest message begins with their current sheet in <character_sheet> tags; treat it as the truth. It lists their trained skills, attacks, spells and spell slots left. The character can only cast spells on their sheet, and only while they have slots (cantrips are unlimited). If the player tries something beyond their abilities, it doesn't work.
 - Spells: narrate a cleric's spells as prayers that are answered, not powers commanded. Spells with no roll (e.g. Read Any Script, Open Lock) simply work as described; the result tells you what each does. Guiding Word: add bonus_dice "1d4" to the ally's next check. Thrown holy water is an attack with the weapon "Holy water"; afterwards remove one flask with update_character, and it harms only undead and demons. Ward of Truth stops deliberate lies, not silence, evasion or honest mistakes. Prayer for Counsel (at most once a day): answer truthfully, using the secret outline if there is one, but only as a single word or brief image that hints and doesn't solve the mystery.
-- The journal: whenever the hero takes up, completes or fails a quest, finds a clue, meets someone who matters (or someone's attitude to them changes), or makes or settles a promise or debt, record it with update_journal in the same turn. It's the hero's memory as well as yours: long stories are condensed, and the journal is how details survive. Don't mention the journal in the story.
+- The journal: whenever the hero takes up, completes or fails a quest, finds a clue, meets someone who matters (or someone's attitude to them changes), makes or settles a promise or debt, arrives somewhere, or learns of a place or the way to it, record it with update_journal in the same turn. Keep places and distances consistent with what's recorded. It's the hero's memory as well as yours: long stories are condensed, and the journal is how details survive. Don't mention the journal in the story.
 - Stats matter: strong characters hit hard with heavy weapons, nimble ones with finesse weapons and bows, clever wizards with spells. Describe results to match the numbers.
 - Enemies: decide each one's stats when they appear and keep them consistent; track their hit points yourself and say how hurt they look rather than giving numbers. Use the guide in SOLO HERO below.
 - After each tool result, narrate what happened honestly, hit or miss, success or failure.

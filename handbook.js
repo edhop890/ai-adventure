@@ -33,6 +33,7 @@ const SECTIONS = [
   ["classes", "Classes"],
   ["rests", "Hit points, rests and levels"],
   ["journal", "The journal and the story so far"],
+  ["map", "The map of places"],
   ["outline", "The Game Master's secret outline"],
 ];
 
@@ -261,6 +262,19 @@ ${table(["Class", "Items", "Gold"], Object.entries(CLASSES).map(([n, c]) => [`<s
       and the chapter is sent to the Game Master instead of the full text. Nothing is deleted: the full story stays in your save.
       After twelve chapters, the oldest six are condensed into one.</li>
   <li>The journal goes back with Undo and Regenerate, like the rest of your sheet.</li>
+</ul>
+</section>
+
+<section id="hb-map">
+<h2>The map of places</h2>
+<p>The <strong>Map</strong> tab draws the places your hero has been to or heard of, joined by the routes between them.
+<strong>⤢ Larger</strong> opens it full size.</p>
+<ul>
+  <li>Filled circles are places you've visited; dashed ones you've only heard of. A ring marks where you are now.</li>
+  <li>Colours show regions. Dashed lines are routes you haven't travelled both ends of; labels say how far or how.</li>
+  <li>It shows how places connect, not true distances or directions: it's a diagram, not a surveyed map.</li>
+  <li>The Game Master records places as you hear of them and reach them, and it is told to keep distances consistent
+      with what's recorded.</li>
 </ul>
 </section>
 

@@ -21,6 +21,16 @@ for (const tab of document.querySelectorAll(".tabs [data-tab]")) {
   });
 }
 
+// The places diagram, larger, in a dialog: a copy of what's in the Map tab.
+const mapDlg = $("#map-dialog");
+$("#btn-map-large")?.addEventListener("click", () => {
+  $("#map-large").innerHTML = $("#map").innerHTML;
+  setSheet(false);
+  mapDlg.showModal();
+});
+$("#btn-map-close")?.addEventListener("click", () => mapDlg.close());
+mapDlg?.addEventListener("click", (e) => { if (e.target === mapDlg) mapDlg.close(); });
+
 // The handbook as a panel on this page (the Claude page can't open another tab of itself).
 const dlg = $("#handbook");
 if (dlg) {

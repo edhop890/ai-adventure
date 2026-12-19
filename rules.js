@@ -3,6 +3,7 @@
 // a d20 plus an ability modifier plus a proficiency bonus, against a target number.
 
 import { ensureJournal, journalText } from "./journal.js";
+import { ensurePlaces, placesText } from "./places.js";
 
 export const STATS = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];
 export const STAT_NAMES = { STR: "Strength", DEX: "Dexterity", CON: "Constitution", INT: "Intelligence", WIS: "Wisdom", CHA: "Charisma" };
@@ -232,6 +233,7 @@ export function ensureCharacter(ch, setup) {
   ch.luckMax ??= DIFFICULTIES.standard.luck;
   ch.luckUsed ??= 0;
   ensureJournal(ch);
+  ensurePlaces(ch);
   return ch;
 }
 
@@ -362,5 +364,6 @@ export function sheetText(ch) {
     `Inventory: ${ch.inventory.join(", ") || "nothing"}`,
     ch.notes.length ? `Notes: ${ch.notes.join("; ")}` : "",
     journalText(ch),
+    placesText(ch),
   ].filter(Boolean).join("\n");
 }

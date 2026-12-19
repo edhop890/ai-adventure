@@ -173,6 +173,13 @@ in full, so older events are condensed rather than forgotten, and long campaigns
 more expensive with every turn. The full story stays in your save. The chapters can be read in the
 journal under "The story so far".
 
+## The map of places
+
+The **Map** tab draws the places the hero has visited or heard of, coloured by region, joined by the
+routes between them, with the hero's current place ringed (`places.js`). The Game Master records
+places with the same `update_journal` tool. It's a diagram of connections, not a geographic map:
+an AI can't keep exact distances and directions consistent enough to draw one.
+
 ## The secret outline
 
 Before a new adventure begins, the Game Master writes a hidden outline: what is really

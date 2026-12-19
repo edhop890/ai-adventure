@@ -8,6 +8,7 @@ import { executeTool } from "./engine.js";
 import { styleFromOutline, freshNamesText, namesOptionsHtml } from "./names.js";
 import { classInfoHtml, esc, entryHtml, sheetHtml, statsHtml, swipeBarHtml } from "./ui.js";
 import { journalHtml, chaptersHtml } from "./journal.js";
+import { mapHtml } from "./places.js";
 import { chapterPrompt, mergePrompt, parseChapter, mergeCount, chaptersEnd, memoryOf } from "./chapters.js";
 
 const $ = (sel) => document.querySelector(sel);
@@ -178,6 +179,7 @@ function renderSheet(ch) {
   ensureCharacter(c, campaign?.setup);
   $("#sheet").innerHTML = sheetHtml(c);
   $("#journal").innerHTML = journalHtml(c);
+  $("#map").innerHTML = mapHtml(c);
   $("#chapters").innerHTML = chaptersHtml(campaign?.chapters);
 }
 

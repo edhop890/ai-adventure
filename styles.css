@@ -208,3 +208,29 @@ dialog.wide { width: min(900px, 96vw); }
 #journal-tab details { margin: .3em 0; }
 #journal-tab details .desc { margin: .3em 0 .5em; }
 .entry.change.journal { color: var(--muted); }
+
+/* Places diagram */
+.map-head { display: flex; align-items: center; justify-content: space-between; gap: .5em; }
+.map-head h3 { margin: 0; font-weight: normal; font-size: 1.25em; }
+.places-map { width: 100%; height: auto; max-height: 60vh; display: block; margin: .5em 0; }
+.places-map .route { stroke: var(--muted); stroke-width: 1.6; }
+.places-map .route.unknown { stroke-dasharray: 4 4; opacity: .7; }
+.places-map .how { font-size: 9px; fill: var(--muted); text-anchor: middle; font-family: system-ui, sans-serif; }
+.places-map .place circle { fill: var(--panel); stroke-width: 2.5; }
+.places-map .place.heard circle { stroke-dasharray: 3 2; }
+.places-map .here-ring { fill: none !important; stroke-width: 2 !important; stroke-dasharray: none !important; opacity: .6; }
+.places-map .name { font-size: 12px; fill: var(--ink); text-anchor: middle; font-family: system-ui, sans-serif; paint-order: stroke; stroke: var(--panel); stroke-width: 3px; }
+.places-map .place.here .name { font-weight: 700; }
+.places-map .place.heard .name { fill: var(--muted); font-style: italic; }
+.map-legend { list-style: none; padding: 0; margin: .2em 0 .5em; display: flex; flex-wrap: wrap; gap: .3em .9em; font-size: .85em; color: var(--muted); }
+.map-legend .swatch { display: inline-block; width: .8em; height: .8em; border-radius: 50%; margin-right: .3em; vertical-align: -.05em; }
+.map-legend .swatch.filled { background: var(--muted); }
+.map-legend .swatch.hollow { border: 2px dashed var(--muted); box-sizing: border-box; }
+.here-line { margin: .3em 0; }
+#map-tab .place-list { margin: .5em 0 0; padding-left: 1.1em; }
+#map-tab .place-list li { margin: .2em 0; }
+#map-tab .place-list li.heard { color: var(--muted); }
+#map-tab .desc { color: var(--muted); font-size: .92em; }
+#map-tab .empty { color: var(--muted); font-style: italic; }
+.map-panel { max-height: 90vh; overflow-y: auto; }
+.map-panel .places-map { max-height: 70vh; margin: .5em auto; }

@@ -3,6 +3,8 @@
 // and Undo and Regenerate put it back exactly as they do the rest of the sheet.
 // It holds only what the hero knows: the Game Master's secrets stay in the secret outline.
 
+import { applyPlaces } from "./places.js";
+
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const clip = (s, n) => String(s ?? "").trim().replace(/\s+/g, " ").slice(0, n);
 const same = (a, b) => clip(a, 200).toLowerCase() === clip(b, 200).toLowerCase();
@@ -28,7 +30,7 @@ function cap(list, max, finished) {
 /** The update_journal tool. Returns the changes, as short lines for the story log. */
 export function applyJournal(ch, input) {
   const j = ensureJournal(ch);
-  const changes = [];
+  const changes = input.places === undefined ? [] : applyPlaces(ch, input.places);
   const arr = (v, field) => {
     if (v === undefined || v === null) return [];
     if (!Array.isArray(v)) throw new Error(`${field} must be a list.`);
@@ -91,7 +93,7 @@ export function applyJournal(ch, input) {
   }
   cap(j.promises, MAX.promises, (x) => x.status !== "open");
 
-  if (!changes.length) throw new Error("Nothing to record: give at least one quest, clue, person or promise.");
+  if (!changes.length) throw new Error("Nothing new to record: give at least one quest, clue, person, promise or place.");
   return changes;
 }
 

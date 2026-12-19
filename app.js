@@ -2,6 +2,7 @@ import { CLASSES, rollAbilityScores, makeCharacter, ensureCharacter, difficultyO
 import { classInfoHtml, esc, paragraphs, entryHtml, sheetHtml, statsHtml, swipeBarHtml } from "./ui.js";
 import { MODELS, DEFAULT_MODEL, playTurn, writeOutline, writeText, isReady } from "./gm.js";
 import { journalHtml, chaptersHtml } from "./journal.js";
+import { mapHtml } from "./places.js";
 import { chapterPrompt, mergePrompt, parseChapter, mergeCount, chaptersEnd } from "./chapters.js";
 import { fetchModels, priceLabel } from "./openrouter.js";
 import { namesOptionsHtml, styleFromOutline } from "./names.js";
@@ -244,6 +245,7 @@ function renderSheet(ch) {
   ensureCharacter(ch, campaign?.setup); // luck points follow the adventure's difficulty
   $("#sheet").innerHTML = sheetHtml(ch);
   $("#journal").innerHTML = journalHtml(ch);
+  $("#map").innerHTML = mapHtml(ch);
   $("#chapters").innerHTML = chaptersHtml(campaign?.chapters);
 }
 
