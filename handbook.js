@@ -32,6 +32,7 @@ const SECTIONS = [
   ["features", "Class features"],
   ["classes", "Classes"],
   ["rests", "Hit points, rests and levels"],
+  ["journal", "The journal and the story so far"],
   ["outline", "The Game Master's secret outline"],
 ];
 
@@ -246,6 +247,20 @@ ${table(["Class", "Items", "Gold"], Object.entries(CLASSES).map(([n, c]) => [`<s
       one roll of your hit die + Constitution modifier (at least 1) to your maximum hit points. Proficiency bonus, spell
       slots, cantrips and Sneak Attack grow as the tables above show.</li>
   <li>Ask the Game Master for a rest when it makes sense in the story; it decides whether you can rest safely.</li>
+</ul>
+</section>
+
+<section id="hb-journal">
+<h2>The journal and the story so far</h2>
+<p>The <strong>Journal</strong> tab, beside your character sheet, is your hero's memory, and the Game Master's too.</p>
+<ul>
+  <li><strong>Quests, clues, people and promises</strong> are written in by the Game Master as they happen. It records only
+      what your hero has seen or been told, never its secrets. Each change also appears in the story as a 📓 line.</li>
+  <li><strong>Your own notes</strong> are yours to write. The Game Master reads them too, as what you believe, not as facts.</li>
+  <li><strong>The story so far:</strong> when an adventure grows long, its oldest part is written up as a short chapter,
+      and the chapter is sent to the Game Master instead of the full text. Nothing is deleted: the full story stays in your save.
+      After twelve chapters, the oldest six are condensed into one.</li>
+  <li>The journal goes back with Undo and Regenerate, like the rest of your sheet.</li>
 </ul>
 </section>
 

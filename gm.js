@@ -5,6 +5,7 @@ import { TOOLS, systemPrompt, outlinePrompt } from "./prompt.js";
 import { executeTool } from "./engine.js";
 import { freshNamesText } from "./names.js";
 import { TurnError } from "./turn-error.js";
+import { chaptersEnd, memoryOf } from "./chapters.js";
 import * as openRouter from "./openrouter.js";
 
 export { TurnError };
@@ -46,7 +47,8 @@ async function playTurnAnthropic({ campaign, settings, playerText, signal, ui })
   const model = settings.model in MODELS ? settings.model : DEFAULT_MODEL;
   const character = ensureCharacter(structuredClone(campaign.character), campaign.setup);
   const secrets = structuredClone(campaign.secrets ?? { outline: "", notes: [] }); // record_secret adds to this copy
-  const messages = [...campaign.messages];
+  const start = chaptersEnd(campaign); // older turns are sent as chapters instead (chapters.js)
+  const messages = campaign.messages.slice(start); // saved story, Anthropic format
   const events = []; // what to show in the story log: {kind, ...}
   let cost = 0;
 
@@ -66,7 +68,7 @@ async function playTurnAnthropic({ campaign, settings, playerText, signal, ui })
     const stream = client.beta.messages.stream({
       model,
       max_tokens: 16000,
-      system: systemPrompt(campaign.setup, secrets),
+      system: systemPrompt(campaign.setup, secrets, memoryOf(campaign)),
       tools: API_TOOLS,
       messages,
       output_config: { effort: settings.effort || "medium" },
@@ -118,7 +120,7 @@ async function playTurnAnthropic({ campaign, settings, playerText, signal, ui })
     messages.push({ role: "user", content: results });
   }
 
-  return { messages, character, secrets, events, cost };
+  return { messages: [...campaign.messages.slice(0, start), ...messages], character, secrets, events, cost };
 }
 
 function friendlyError(err, signal) {
@@ -137,6 +139,31 @@ function friendlyError(err, signal) {
  */
 export async function writeOutline(args) {
   return (args.settings.provider === "openrouter" ? openRouter.writeOutline : writeOutlineAnthropic)(args);
+}
+
+/** Asks for a piece of writing with no tools (a chapter of the chronicle). Returns {text, cost}. */
+export async function writeText({ settings, prompt, signal }) {
+  return (settings.provider === "openrouter" ? openRouter.writeText : writeTextAnthropic)({ settings, prompt, signal });
+}
+
+async function writeTextAnthropic({ settings, prompt, signal }) {
+  const client = new Anthropic({ apiKey: settings.apiKey, dangerouslyAllowBrowser: true, maxRetries: 2 });
+  const model = settings.model in MODELS ? settings.model : DEFAULT_MODEL;
+  let message;
+  try {
+    message = await client.beta.messages.stream({
+      model, max_tokens: 4000,
+      messages: [{ role: "user", content: prompt }],
+      output_config: { effort: "low" },
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+    }, { signal }).finalMessage();
+  } catch (err) {
+    throw friendlyError(err, signal);
+  }
+  const text = message.content.filter((b) => b.type === "text").map((b) => b.text).join("").trim();
+  if (message.stop_reason === "refusal" || !text) throw new TurnError("The AI didn't write the chapter.", "other");
+  return { text, cost: priceOf(model, message.usage) };
 }
 
 async function writeOutlineAnthropic({ campaign, settings, storySoFar, signal }) {

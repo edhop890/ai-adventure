@@ -1,6 +1,8 @@
 import { CLASSES, rollAbilityScores, makeCharacter, ensureCharacter, difficultyOf } from "./rules.js";
 import { classInfoHtml, esc, paragraphs, entryHtml, sheetHtml, statsHtml, swipeBarHtml } from "./ui.js";
-import { MODELS, DEFAULT_MODEL, playTurn, writeOutline, isReady } from "./gm.js";
+import { MODELS, DEFAULT_MODEL, playTurn, writeOutline, writeText, isReady } from "./gm.js";
+import { journalHtml, chaptersHtml } from "./journal.js";
+import { chapterPrompt, mergePrompt, parseChapter, mergeCount, chaptersEnd } from "./chapters.js";
 import { fetchModels, priceLabel } from "./openrouter.js";
 import { namesOptionsHtml, styleFromOutline } from "./names.js";
 import { scrollToEnd, showStart, showLatestTurn, keepPlace, nudge } from "./scroll.js";
@@ -126,6 +128,7 @@ function openCampaign(c) {
   ensureCharacter(c.character);
   c.secrets ??= { outline: "", notes: [] };
   c.secrets.notes ??= [];
+  $("#player-notes").value = c.playerNotes ?? "";
   renderLog();
   if (!c.log.length) {
     appendEntry(`<div class="entry"><button class="primary" id="btn-begin">Begin the adventure</button></div>`)
@@ -240,6 +243,65 @@ function appendEntry(html) {
 function renderSheet(ch) {
   ensureCharacter(ch, campaign?.setup); // luck points follow the adventure's difficulty
   $("#sheet").innerHTML = sheetHtml(ch);
+  $("#journal").innerHTML = journalHtml(ch);
+  $("#chapters").innerHTML = chaptersHtml(campaign?.chapters);
+}
+
+// The player's own notes, in the journal tab: saved as they type, and read by the Game Master.
+let notesTimer = null;
+$("#player-notes").addEventListener("input", () => {
+  if (!campaign) return;
+  campaign.playerNotes = $("#player-notes").value;
+  clearTimeout(notesTimer);
+  const c = campaign;
+  notesTimer = setTimeout(() => saveCampaign(c), 600);
+});
+
+// ---------- chapters of the story so far (chapters.js) ----------
+// When the story sent in full grows past CHAPTER_TRIGGER characters, its oldest part (about
+// CHAPTER_SIZE, never the last KEEP_TURNS turns) is written up as a chapter, and from then on
+// the chapter is sent instead. The full story stays saved; Undo only ever touches the last turn.
+const CHAPTER_TRIGGER = 160_000, CHAPTER_SIZE = 60_000, KEEP_TURNS = 8;
+const size = (msgs) => JSON.stringify(msgs).length;
+// Where each turn begins: a player message (the others in between are tool results).
+const turnStarts = (msgs) => msgs.flatMap((m, i) => m.role === "user" && (typeof m.content === "string" || m.content.some((b) => b.type === "text")) ? [i] : []);
+function readable(m) {
+  const blocks = typeof m.content === "string" ? [{ type: "text", text: m.content }] : m.content;
+  const text = blocks.filter((b) => b.type === "text" && !/^<(character_sheet|fresh_names)>/.test(b.text)).map((b) => b.text).join("\n").trim();
+  if (!text) return "";
+  if (m.role === "assistant") return `GAME MASTER: ${text}`;
+  return text === OPENING ? "(The adventure begins.)" : `PLAYER: ${text}`;
+}
+
+async function writeChapters(signal) {
+  for (let round = 0; round < 3; round++) {
+    const msgs = campaign.messages, start = chaptersEnd(campaign);
+    if (size(msgs.slice(start)) < CHAPTER_TRIGGER) return;
+    const starts = turnStarts(msgs).filter((i) => i > start);
+    const limit = starts.at(-KEEP_TURNS);
+    // Wait until there's a whole chapter's worth of older turns, so chapters aren't written every turn.
+    if (limit === undefined || size(msgs.slice(start, limit)) < CHAPTER_SIZE) return;
+    const end = starts.find((s) => s <= limit && size(msgs.slice(start, s)) >= CHAPTER_SIZE) ?? limit;
+    const note = appendEntry(`<div class="entry thinking">The Game Master is writing up the earlier story as a chapter</div>`);
+    try {
+      const story = msgs.slice(start, end).map(readable).filter(Boolean).join("\n\n");
+      const chapters = campaign.chapters ?? [];
+      const r = await writeText({ settings, prompt: chapterPrompt(campaign.setup, campaign.character, story, chapters), signal });
+      let next = [...chapters, { ...parseChapter(r.text), through: end }];
+      campaign.cost = (campaign.cost ?? 0) + r.cost;
+      const n = mergeCount(next);
+      if (n) {
+        const m = await writeText({ settings, prompt: mergePrompt(campaign.setup, campaign.character, next.slice(0, n)), signal });
+        next = [{ ...parseChapter(m.text), through: next[n - 1].through }, ...next.slice(n)];
+        campaign.cost += m.cost;
+      }
+      campaign.chapters = next;
+      await saveCampaign(campaign);
+      $("#chapters").innerHTML = chaptersHtml(campaign.chapters);
+    } finally {
+      note.remove();
+    }
+  }
 }
 
 function setBusy(on) {
@@ -270,7 +332,8 @@ function storyText() {
     used += part.length;
     parts.unshift(part);
   }
-  return parts.join("\n\n");
+  const chapters = (campaign.chapters ?? []).map((c, i) => `CHAPTER ${i + 1}: ${c.title}\n${c.text}`);
+  return [...chapters, ...parts].join("\n\n");
 }
 
 // Asks the Game Master to write the hidden outline: for a new adventure, or to fit the story so far.
@@ -335,6 +398,10 @@ async function takeTurn(text, { hidden = false, regenerating = false } = {}) {
   };
 
   try {
+    if (!regenerating) {
+      // A failed chapter isn't a failed turn: the whole story is sent instead, and it's tried again next turn.
+      try { await writeChapters(abort.signal); } catch (err) { if (abort.signal.aborted) throw err; console.warn("No chapter written:", err); }
+    }
     const r = await playTurn({ campaign, settings, playerText: text, signal: abort.signal, ui });
     if (!regenerating) {
       campaign.checkpoints = [...(campaign.checkpoints ?? []), {

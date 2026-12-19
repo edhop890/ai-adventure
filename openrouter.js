@@ -7,6 +7,7 @@ import { TOOLS, systemPrompt, outlinePrompt } from "./prompt.js";
 import { executeTool } from "./engine.js";
 import { freshNamesText } from "./names.js";
 import { TurnError } from "./turn-error.js";
+import { chaptersEnd, memoryOf } from "./chapters.js";
 
 const API = "https://openrouter.ai/api/v1";
 const OR_TOOLS = TOOLS.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.input_schema } }));
@@ -227,7 +228,8 @@ export async function playTurn({ campaign, settings, playerText, signal, ui }) {
   const info = await modelInfo(settings.orModel);
   const character = ensureCharacter(structuredClone(campaign.character), campaign.setup);
   const secrets = structuredClone(campaign.secrets ?? { outline: "", notes: [] });
-  const messages = [...campaign.messages]; // saved story, Anthropic format
+  const start = chaptersEnd(campaign); // older turns are sent as chapters instead (chapters.js)
+  const messages = campaign.messages.slice(start); // saved story, Anthropic format
   const events = [];
   let cost = 0;
 
@@ -252,7 +254,7 @@ export async function playTurn({ campaign, settings, playerText, signal, ui }) {
       ui.gmText(current, delta);
     };
     const body = { ...baseBody(settings, info), tools: OR_TOOLS,
-      messages: addCacheMarks(settings.orModel, systemPrompt(campaign.setup, secrets),
+      messages: addCacheMarks(settings.orModel, systemPrompt(campaign.setup, secrets, memoryOf(campaign)),
         sendReasoning ? orMessages : orMessages.map(({ reasoning_details, ...m }) => m)) };
     let reply;
     try {
@@ -314,7 +316,16 @@ export async function playTurn({ campaign, settings, playerText, signal, ui }) {
     messages.push({ role: "user", content: results });
   }
 
-  return { messages, character, secrets, events, cost };
+  return { messages: [...campaign.messages.slice(0, start), ...messages], character, secrets, events, cost };
+}
+
+/** Same contract as gm.js writeText. */
+export async function writeText({ settings, prompt, signal }) {
+  const info = await modelInfo(settings.orModel);
+  const reply = await streamOnce({ ...baseBody({ ...settings, effort: "low" }, info), messages: [{ role: "user", content: prompt }] }, settings.orKey, signal);
+  const text = reply.text.trim();
+  if (reply.finish === "content_filter" || !text) throw new TurnError("The AI didn't write the chapter.", "other");
+  return { text, cost: costOf(reply.usage, info) };
 }
 
 /** Same contract as gm.js writeOutline. */

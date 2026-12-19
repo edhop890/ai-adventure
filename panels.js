@@ -10,6 +10,17 @@ $("#sheet-backdrop")?.addEventListener("click", () => setSheet(false));
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") setSheet(false); });
 $("#btn-home")?.addEventListener("click", () => setSheet(false));
 
+// Character and Journal tabs in the side panel.
+for (const tab of document.querySelectorAll(".tabs [data-tab]")) {
+  tab.addEventListener("click", () => {
+    for (const t of document.querySelectorAll(".tabs [data-tab]")) {
+      const on = t === tab;
+      t.setAttribute("aria-selected", on ? "true" : "false");
+      $(`#${t.dataset.tab}`).hidden = !on;
+    }
+  });
+}
+
 // The handbook as a panel on this page (the Claude page can't open another tab of itself).
 const dlg = $("#handbook");
 if (dlg) {

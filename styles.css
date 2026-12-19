@@ -192,3 +192,19 @@ dialog.wide { width: min(900px, 96vw); }
 .entry.swipes button { padding: .25em .6em; }
 .entry.swipes .count { min-width: 3.2em; text-align: center; }
 .entry.swipes .rerolled { font-style: italic; }
+
+/* Character / Journal tabs */
+.tabs { display: flex; gap: .3em; margin: 0 0 .7em; border-bottom: 1px solid var(--line); }
+.tabs button { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: .35em .6em; color: var(--muted); cursor: pointer; font: inherit; }
+.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+#journal-tab h3 { margin: 0 0 .3em; font-weight: normal; font-size: 1.25em; }
+#journal-tab h4 { margin: .9em 0 .3em; font-weight: normal; color: var(--muted); font-size: .95em; text-transform: uppercase; letter-spacing: .04em; }
+#journal-tab ul { margin: 0; padding-left: 1.1em; }
+#journal-tab li { margin: .25em 0; }
+#journal-tab li.done, #journal-tab li.failed, #journal-tab li.kept, #journal-tab li.broken { color: var(--muted); }
+#journal-tab .desc { color: var(--muted); font-size: .92em; }
+#journal-tab .empty { color: var(--muted); font-style: italic; margin: 0; }
+#journal-tab textarea { width: 100%; box-sizing: border-box; font: inherit; }
+#journal-tab details { margin: .3em 0; }
+#journal-tab details .desc { margin: .3em 0 .5em; }
+.entry.change.journal { color: var(--muted); }

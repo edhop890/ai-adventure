@@ -1,4 +1,5 @@
 import { STYLES, AVOID, styleOf, freshNames, styleMenu } from "./names.js";
+import { chaptersText } from "./chapters.js";
 import { DIFFICULTIES, ENEMY_GUIDE, difficultyOf, fmtMod } from "./rules.js";
 // The Game Master's instructions and tools, shared by both versions of the game.
 // The tools are carried out by engine.js.
@@ -91,6 +92,34 @@ export const TOOLS = [
     },
   },
   {
+    name: "update_journal",
+    description:
+      "Keep the hero's journal, which the player reads. Record what the hero now knows, as it happens: a quest taken up, completed or failed; a clue found; " +
+      "a notable person met, or a change in how they feel about the hero; a promise or debt made, kept or broken. Only what the hero has seen or been told, " +
+      "never your secrets (those go in record_secret). Use the same title, name or wording to update an entry. Several entries can go in one call.",
+    input_schema: {
+      type: "object",
+      properties: {
+        quests: { type: "array", items: { type: "object", properties: {
+          title: { type: "string", description: "Short, e.g. \"Find who poisoned the well\"." },
+          status: { type: "string", enum: ["active", "done", "failed"] },
+          note: { type: "string", description: "Where it stands, in a sentence: who asked, what's at stake, the next lead." },
+        }, required: ["title"], additionalProperties: false } },
+        clues: { type: "array", items: { type: "string" }, description: "Facts the hero has learned that may matter, one short sentence each." },
+        people: { type: "array", items: { type: "object", properties: {
+          name: { type: "string" },
+          attitude: { type: "string", description: "One or two words on how they feel about the hero, e.g. friendly, wary, hostile, in your debt." },
+          note: { type: "string", description: "Who they are and what the hero knows of them, in a sentence." },
+        }, required: ["name"], additionalProperties: false } },
+        promises: { type: "array", items: { type: "object", properties: {
+          text: { type: "string", description: "Who owes what to whom, e.g. \"Promised the miller to bring back his son\"." },
+          status: { type: "string", enum: ["open", "kept", "broken"] },
+        }, required: ["text"], additionalProperties: false } },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
     name: "record_secret",
     description:
       "Write a fact into your private Game Master notebook, which the player never sees. Use it whenever you establish something that matters and isn't " +
@@ -109,7 +138,7 @@ export const TOOLS = [
     name: "update_character",
     description:
       "Change the player character's sheet for anything the other tools don't: damage from traps or falls, healing from potions, gold, items gained or lost, " +
-      "levelling up after major milestones, notes worth keeping (a quest, a name, a promise), and rests (short: an hour; long: a night's sleep, at most once a day). " +
+      "levelling up after major milestones, notes about the character, and rests (short: an hour; long: a night's sleep, at most once a day). " +
       "Rests restore hit points, spell slots and features. When a fight or other encounter ends and the sheet shows a Warding Shield, set end_encounter.",
     input_schema: {
       type: "object",
@@ -118,7 +147,7 @@ export const TOOLS = [
         gold_change: { type: "integer" },
         add_items: { type: "array", items: { type: "string" } },
         remove_items: { type: "array", items: { type: "string" }, description: "Exact item names from the sheet." },
-        note: { type: "string", description: "A short note to keep on the sheet, e.g. 'Owes the miller a favour'." },
+        note: { type: "string", description: "A short note to keep on the sheet about the character themselves, e.g. 'Scar across the left hand'. Quests, clues, people and promises go in update_journal." },
         level_up: { type: "integer", description: "Number of levels gained (normally 1)." },
         rest: { type: "string", enum: ["short", "long"] },
         end_encounter: { type: "boolean", description: "Set true when a fight or other encounter is over, to end effects that last an encounter, such as Warding Shield." },
@@ -145,7 +174,8 @@ export const TOOLS = [
   },
 ];
 
-export function systemPrompt(setup, secrets) {
+// memory: {chapters, playerNotes}, the campaign's chronicle of older turns and the player's own notes.
+export function systemPrompt(setup, secrets, memory = {}) {
   const style = setup.style === "dnd"
     ? "This is a classic tabletop-style game. Call for checks whenever an outcome is uncertain or dangerous, and run combat turn by turn: the player acts, then each enemy acts."
     : "This is a story-first game. Focus on character, atmosphere, dialogue and choices. Call for checks only at genuinely dramatic, uncertain moments, perhaps once every few scenes, and keep fights short.";
@@ -168,10 +198,11 @@ RULES AND TOOLS
 - The app runs the rules; you never invent a roll or a bonus. Use attack for the player's weapon attacks, use_ability for their spells and features, check for their skill checks, ability checks and saving throws, and enemy_attack when an enemy attacks them. You only name the action and set the numbers that belong to the world: the target's armour class, the difficulty, the enemy's bonus and damage.
 - The player's latest message begins with their current sheet in <character_sheet> tags; treat it as the truth. It lists their trained skills, attacks, spells and spell slots left. The character can only cast spells on their sheet, and only while they have slots (cantrips are unlimited). If the player tries something beyond their abilities, it doesn't work.
 - Spells: narrate a cleric's spells as prayers that are answered, not powers commanded. Spells with no roll (e.g. Read Any Script, Open Lock) simply work as described; the result tells you what each does. Guiding Word: add bonus_dice "1d4" to the ally's next check. Thrown holy water is an attack with the weapon "Holy water"; afterwards remove one flask with update_character, and it harms only undead and demons. Ward of Truth stops deliberate lies, not silence, evasion or honest mistakes. Prayer for Counsel (at most once a day): answer truthfully, using the secret outline if there is one, but only as a single word or brief image that hints and doesn't solve the mystery.
+- The journal: whenever the hero takes up, completes or fails a quest, finds a clue, meets someone who matters (or someone's attitude to them changes), or makes or settles a promise or debt, record it with update_journal in the same turn. It's the hero's memory as well as yours: long stories are condensed, and the journal is how details survive. Don't mention the journal in the story.
 - Stats matter: strong characters hit hard with heavy weapons, nimble ones with finesse weapons and bows, clever wizards with spells. Describe results to match the numbers.
 - Enemies: decide each one's stats when they appear and keep them consistent; track their hit points yourself and say how hurt they look rather than giving numbers. Use the guide in SOLO HERO below.
 - After each tool result, narrate what happened honestly, hit or miss, success or failure.
-${soloSection(setup)}${secretsSection(secrets)}`;
+${soloSection(setup)}${secretsSection(secrets)}${chaptersText(memory.chapters)}${playerNotesText(memory.playerNotes)}`;
 }
 
 // The enemy guide as one line of text.
@@ -194,6 +225,17 @@ SOLO HERO
 - Enemies want to live. Most flee, surrender or bargain when hurt or when their leader falls. Many dangers can be talked down, sneaked past, tricked or avoided: leave those doors open, and let the player choose to fight.
 - Luck points: the hero has a few (shown on their sheet). The player may spend one, before a roll, on their own attack, check, save or spell attack, or on an enemy's attack against them: set luck true on that tool call only when the player has said so. The app tilts the roll one step and counts the point. Luck points return after a long rest. Don't spend them on the player's behalf.
 ${defeat}`;
+}
+
+function playerNotesText(notes) {
+  const t = String(notes ?? "").trim().slice(0, 2000);
+  return t ? `
+
+THE PLAYER'S OWN NOTES
+The player keeps these for themselves. They show what the player believes and cares about; they are not facts about the world.
+<player_notes>
+${t}
+</player_notes>` : "";
 }
 
 function namesSection(setup) {

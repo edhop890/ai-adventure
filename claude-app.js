@@ -7,6 +7,8 @@ import { scrollToEnd, showStart, showLatestTurn, nudge } from "./scroll.js";
 import { executeTool } from "./engine.js";
 import { styleFromOutline, freshNamesText, namesOptionsHtml } from "./names.js";
 import { classInfoHtml, esc, entryHtml, sheetHtml, statsHtml, swipeBarHtml } from "./ui.js";
+import { journalHtml, chaptersHtml } from "./journal.js";
+import { chapterPrompt, mergePrompt, parseChapter, mergeCount, chaptersEnd, memoryOf } from "./chapters.js";
 
 const $ = (sel) => document.querySelector(sel);
 const OPENING = "Begin the adventure: introduce my character's situation and set the opening scene.";
@@ -175,6 +177,58 @@ function renderSheet(ch) {
   const c = Object.isFrozen(ch) ? structuredClone(ch) : ch; // stored snapshots are read-only
   ensureCharacter(c, campaign?.setup);
   $("#sheet").innerHTML = sheetHtml(c);
+  $("#journal").innerHTML = journalHtml(c);
+  $("#chapters").innerHTML = chaptersHtml(campaign?.chapters);
+}
+
+// The player's own notes, in the journal tab: saved as they type, and read by the Game Master.
+let notesTimer = null;
+$("#player-notes").addEventListener("input", () => {
+  if (!campaign) return;
+  campaign.playerNotes = $("#player-notes").value;
+  clearTimeout(notesTimer);
+  const c = campaign;
+  notesTimer = setTimeout(() => store.saveMeta(c).catch(() => {}), 600);
+});
+
+// ---------- chapters of the story so far (chapters.js) ----------
+// When the turns sent in full pass CHAPTER_TRIGGER bytes, the oldest of them (about
+// CHAPTER_SIZE, never the last KEEP_TURNS) are written up as a chapter, which is sent
+// instead from then on. The turns themselves stay saved; Undo only touches the last one.
+const CHAPTER_TRIGGER = 100_000, CHAPTER_SIZE = 40_000, KEEP_TURNS = 8;
+const turnBytes = (t) => bytes(t.player || "") + bytes(t.gm || "");
+
+async function writeChapters(signal) {
+  for (let round = 0; round < 3; round++) {
+    const start = chaptersEnd(campaign), turns = campaign.turns;
+    const limit = turns.length - KEEP_TURNS;
+    const total = (a, b) => turns.slice(a, b).reduce((n, t) => n + turnBytes(t), 0);
+    // Wait until there's a whole chapter's worth of older turns, so chapters aren't written every turn.
+    if (limit <= start || total(start) < CHAPTER_TRIGGER || total(start, limit) < CHAPTER_SIZE) return;
+    let end = start, used = 0;
+    while (end < limit && used < CHAPTER_SIZE) used += turnBytes(turns[end++]);
+    const note = document.createElement("div");
+    note.className = "entry thinking";
+    note.textContent = "The Game Master is writing up the earlier story as a chapter";
+    $("#log").append(note);
+    try {
+      const story = turns.slice(start, end).map((t) => `${t.player ? `PLAYER: ${t.player}` : "(The adventure begins.)"}\n\nGAME MASTER: ${t.gm}`).join("\n\n");
+      const chapters = campaign.chapters ?? [];
+      const opts = { signal, cache: false, modelTier: "default", effort: "low" };
+      const r = await sample(chapterPrompt(campaign.setup, campaign.character, story, chapters), opts);
+      let next = [...chapters, { ...parseChapter(r.text), through: end }];
+      const n = mergeCount(next);
+      if (n) {
+        const m = await sample(mergePrompt(campaign.setup, campaign.character, next.slice(0, n)), opts);
+        next = [{ ...parseChapter(m.text), through: next[n - 1].through }, ...next.slice(n)];
+      }
+      campaign.chapters = next;
+      await store.saveMeta(campaign).catch(() => {});
+      $("#chapters").innerHTML = chaptersHtml(campaign.chapters);
+    } finally {
+      note.remove();
+    }
+  }
 }
 
 function openCampaign(c) {
@@ -182,6 +236,7 @@ function openCampaign(c) {
   ensureCharacter(c.character, c.setup);
   c.secrets ??= { outline: "", notes: [] };
   c.secrets.notes ??= [];
+  $("#player-notes").value = c.playerNotes ?? "";
   renderTurns();
   renderSheet(c.character);
   show("play");
@@ -296,9 +351,9 @@ function interleave(text, marks) {
 }
 
 function mechanicsNote(events) {
-  const lines = events.filter((e) => e.kind !== "gm").map((e) => e.kind === "roll"
+  const lines = events.filter((e) => e.kind === "roll" || e.changes).map((e) => e.kind === "roll"
     ? `Roll: ${e.reason}: ${e.notation} = ${e.total}${e.dc != null ? ` vs ${e.dcLabel ?? "DC"} ${e.dc}, ${e.outcome}` : ""}${e.damage ? `, ${e.damage.total} damage` : ""}`
-    : `Sheet: ${e.changes.join("; ")}`);
+    : `${e.kind === "journal" ? "Journal" : "Sheet"}: ${e.changes.join("; ")}`);
   return lines.length ? `\n\n<mechanics>\n${lines.join("\n")}\n</mechanics>` : "";
 }
 
@@ -308,14 +363,15 @@ const bytes = (s) => new TextEncoder().encode(s).length;
 function storyText() {
   const parts = [];
   let used = 0;
-  for (let i = campaign.turns.length - 1; i >= 0; i--) {
+  for (let i = campaign.turns.length - 1; i >= chaptersEnd(campaign); i--) { // older turns are in the chapters
     const t = campaign.turns[i];
     const part = `${t.player ? `PLAYER: ${t.player}\n\n` : ""}GAME MASTER: ${t.gm}`;
     if (used + bytes(part) > OUTLINE_STORY_BUDGET) { parts.unshift("(The earliest part of the story is left out.)"); break; }
     used += bytes(part);
     parts.unshift(part);
   }
-  return parts.join("\n\n");
+  const chapters = (campaign.chapters ?? []).map((c, i) => `CHAPTER ${i + 1}: ${c.title}\n${c.text}`);
+  return [...chapters, ...parts].join("\n\n");
 }
 
 // Asks the Game Master to write the hidden outline: for a new adventure, or to fit the story so far.
@@ -356,7 +412,7 @@ async function prepareOutline() {
 // Claude keeps no memory between turns, so each turn sends the rules and as much
 // of the story as fits, newest first, followed by the sheet and the player's action.
 function buildInput(text, secrets) {
-  let rules = systemPrompt(campaign.setup, secrets) + `
+  let rules = systemPrompt(campaign.setup, secrets, memoryOf(campaign)) + `
 
 ABOUT THIS APP
 - Your reply is shown straight to the player as the story. Write only narration and dialogue.
@@ -365,7 +421,7 @@ ${toolsOk ? "" : "- The rules tools are unavailable on this device: decide uncer
   const past = [];
   let used = bytes(rules) + bytes(sheetText(campaign.character)) + bytes(text) + 2000;
   let trimmed = false;
-  for (let i = campaign.turns.length - 1; i >= 0; i--) {
+  for (let i = campaign.turns.length - 1; i >= chaptersEnd(campaign); i--) { // older turns are in the chapters
     const t = campaign.turns[i];
     const pair = [{ role: "user", content: t.player || OPENING }, { role: "assistant", content: t.gm || "(The story continues.)" }];
     const size = bytes(pair[0].content) + bytes(pair[1].content);
@@ -374,7 +430,7 @@ ${toolsOk ? "" : "- The rules tools are unavailable on this device: decide uncer
     past.unshift(...pair);
   }
   const names = freshNamesText(campaign.setup); // a few new names, drawn at random in the world's style
-  if (trimmed) rules += "- The earliest part of this story has been trimmed to fit. Rely on the notes in the character sheet for older facts, and stay consistent with what follows.\n";
+  if (trimmed) rules += "- Part of the story before the newest turns has been trimmed to fit. Rely on THE STORY SO FAR, the journal and the notes in the character sheet for older facts, and stay consistent with what follows.\n";
   return [
     { role: "user", content: rules },
     ...past,
@@ -437,6 +493,10 @@ async function takeTurn(text, { opening = false, regen = null } = {}) {
 
   abort = new AbortController();
   try {
+    if (!regen && !opening) {
+      // A failed chapter isn't a failed turn: older turns are trimmed instead, and it's tried again next turn.
+      try { await writeChapters(abort.signal); } catch (err) { if (abort.signal.aborted) throw err; console.warn("No chapter written:", err); }
+    }
     const res = await sample(buildInput(text, secrets), {
       signal: abort.signal,
       onText: ({ text: t }) => { full = t; draw(); },

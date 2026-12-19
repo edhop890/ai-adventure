@@ -127,7 +127,18 @@
     </section>
     <aside class="sheet" id="sheet-panel" aria-label="Character sheet">
       <button type="button" class="sheet-close" id="btn-sheet-close">✕ Close</button>
-      <div id="sheet"></div>
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" data-tab="sheet" aria-selected="true">Character</button>
+        <button type="button" role="tab" data-tab="journal-tab" aria-selected="false">Journal</button>
+      </div>
+      <div id="sheet" class="tab-body"></div>
+      <div id="journal-tab" class="tab-body" hidden>
+        <div id="journal"></div>
+        <h4>Your own notes</h4>
+        <textarea id="player-notes" rows="5" maxlength="2000" placeholder="Anything you want to remember. The Game Master reads these too."></textarea>
+        <h4>The story so far</h4>
+        <div id="chapters"></div>
+      </div>
     </aside>
     <div class="sheet-backdrop" id="sheet-backdrop"></div>
   </main>

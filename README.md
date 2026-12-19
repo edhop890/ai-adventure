@@ -161,6 +161,18 @@ costs you something real.
 The enemy numbers for each difficulty are in `rules.js` (`ENEMY_GUIDE`) and in the
 Player's Handbook.
 
+## The journal and the story so far
+
+The **Journal** tab beside the character sheet holds the hero's quests, clues, people met and
+promises. The Game Master fills it in with the `update_journal` tool, recording only what the hero
+knows. You can add your own notes there too, and the Game Master reads them.
+
+When an adventure grows long, its oldest turns are written up as a chapter of 150 to 250 words
+(`chapters.js`). From then on the Game Master gets the chapters, the journal and the newest turns
+in full, so older events are condensed rather than forgotten, and long campaigns stop getting
+more expensive with every turn. The full story stays in your save. The chapters can be read in the
+journal under "The story so far".
+
 ## The secret outline
 
 Before a new adventure begins, the Game Master writes a hidden outline: what is really

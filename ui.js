@@ -30,6 +30,7 @@ export function entryHtml(ev) {
         = <span class="total">${ev.total}</span>${vs}${ev.detail ? `<div class="why">${esc(ev.detail)}</div>` : ""}${dmg}</div>`;
     }
     case "change": return `<div class="entry change">📜 ${ev.changes.map(esc).join(" · ")}</div>`;
+    case "journal": return `<div class="entry change journal">📓 ${ev.changes.map(esc).join(" · ")}</div>`;
     case "notice": return `<div class="entry notice">${esc(ev.text)}</div>`;
     default: return "";
   }

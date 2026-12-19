@@ -7,6 +7,7 @@ import {
   attackStats, sneakDice, castMod, spellDc, spellAttack, spellDice, slotsMax, applyUpdate,
   sheetText, ensureCharacter, luckLeft,
 } from "./rules.js";
+import { applyJournal } from "./journal.js";
 
 const ADV = ["none", "advantage", "disadvantage"];
 const str = (v, field, { optional = false } = {}) => {
@@ -269,7 +270,12 @@ function recordSecret(ch, input, ctx) {
   return { result: "Recorded in your secret notes.", events: [] };
 }
 
-const HANDLERS = { check, attack, enemy_attack: enemyAttack, use_ability: useAbility, roll_dice: rollTool, update_character: updateCharacter, record_secret: recordSecret };
+function updateJournal(ch, input) {
+  const changes = applyJournal(ch, input);
+  return { result: { recorded: changes }, events: [{ kind: "journal", changes }] };
+}
+
+const HANDLERS = { update_journal: updateJournal, check, attack, enemy_attack: enemyAttack, use_ability: useAbility, roll_dice: rollTool, update_character: updateCharacter, record_secret: recordSecret };
 
 // ctx: {secrets: {outline, notes: []}, difficulty}: difficulty is "gentle", "standard" or "hard"; secrets is this turn's copy of the Game Master's hidden notes.
 export function executeTool(name, input, character, ctx) {
