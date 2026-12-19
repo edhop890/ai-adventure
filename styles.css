@@ -234,3 +234,11 @@ dialog.wide { width: min(900px, 96vw); }
 #map-tab .empty { color: var(--muted); font-style: italic; }
 .map-panel { max-height: 90vh; overflow-y: auto; }
 .map-panel .places-map { max-height: 70vh; margin: .5em auto; }
+
+/* Companions on the sheet */
+.sheet .companion { border: 1px solid var(--line); border-radius: 6px; padding: .4em .55em; margin: .35em 0; }
+.sheet .companion.down { opacity: .65; }
+.sheet .companion small, .sheet .companion .desc { color: var(--muted); }
+.sheet .companion .desc { font-size: .92em; }
+.sheet .companion .hp { margin: .25em 0; }
+.sheet .companion summary { cursor: pointer; font-size: .95em; }

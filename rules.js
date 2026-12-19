@@ -4,6 +4,7 @@
 
 import { ensureJournal, journalText } from "./journal.js";
 import { ensurePlaces, placesText } from "./places.js";
+import { ensureCompanions, restCompanions, companionsText } from "./companions.js";
 
 export const STATS = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];
 export const STAT_NAMES = { STR: "Strength", DEX: "Dexterity", CON: "Constitution", INT: "Intelligence", WIS: "Wisdom", CHA: "Charisma" };
@@ -234,6 +235,7 @@ export function ensureCharacter(ch, setup) {
   ch.luckUsed ??= 0;
   ensureJournal(ch);
   ensurePlaces(ch);
+  ensureCompanions(ch);
   return ch;
 }
 
@@ -328,6 +330,7 @@ export function applyUpdate(ch, u) {
     ch.ward = 0;
     changes.push("The encounter is over: Warding Shield fades");
   }
+  if (u.rest) restCompanions(ch, u.rest); // companions heal and get their talents back too
   if (u.rest === "short") {
     const before = ch.hp;
     const heal = Math.max(1, d(CLASSES[ch.cls].hitDie) + mod(ch.stats.CON));
@@ -363,6 +366,7 @@ export function sheetText(ch) {
     features ? `Features: ${features}` : "",
     `Inventory: ${ch.inventory.join(", ") || "nothing"}`,
     ch.notes.length ? `Notes: ${ch.notes.join("; ")}` : "",
+    companionsText(ch, p),
     journalText(ch),
     placesText(ch),
   ].filter(Boolean).join("\n");

@@ -161,6 +161,14 @@ costs you something real.
 The enemy numbers for each difficulty are in `rules.js` (`ENEMY_GUIDE`) and in the
 Player's Handbook.
 
+## Companions
+
+Up to two companions can join the hero through the story. The Game Master picks a type (warrior,
+archer, scout, healer, mage or beast) and runs them in fights; their numbers come from the type
+and the hero's level (`companions.js`), so they help without outshining the hero. Enemies can
+attack them, they can be knocked down, and they rest and heal with the hero. The handbook lists
+each type's numbers and talent.
+
 ## The journal and the story so far
 
 The **Journal** tab beside the character sheet holds the hero's quests, clues, people met and

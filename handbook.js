@@ -1,6 +1,7 @@
 // The Player's Handbook: every rule the game uses, built from the same data as the game itself
 // (rules.js), so the handbook can't drift out of step with the code.
 import { STATS, STAT_NAMES, SKILLS, WEAPONS, SPELLS, CLASSES, FEATURES, DIFFICULTIES, ENEMY_GUIDE, fmtMod } from "./rules.js";
+import { KINDS, MAX_COMPANIONS } from "./companions.js";
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const table = (head, rows) => `<div class="table-wrap"><table><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead>
@@ -32,6 +33,7 @@ const SECTIONS = [
   ["features", "Class features"],
   ["classes", "Classes"],
   ["rests", "Hit points, rests and levels"],
+  ["companions", "Companions"],
   ["journal", "The journal and the story so far"],
   ["map", "The map of places"],
   ["outline", "The Game Master's secret outline"],
@@ -249,6 +251,25 @@ ${table(["Class", "Items", "Gold"], Object.entries(CLASSES).map(([n, c]) => [`<s
       slots, cantrips and Sneak Attack grow as the tables above show.</li>
   <li>Ask the Game Master for a rest when it makes sense in the story; it decides whether you can rest safely.</li>
 </ul>
+</section>
+
+<section id="hb-companions">
+<h2>Companions</h2>
+<p>Up to ${MAX_COMPANIONS} companions can travel with you. They join through the story (hired, rescued, befriended),
+not just because you ask, and they're people with their own minds: they may argue, refuse, or leave if badly treated.</p>
+<ul>
+  <li><strong>The Game Master runs them in fights.</strong> After you act, each companion who's still up does one thing:
+      attacks, uses their talent, guards or helps. You can ask them for something, and they'll usually agree if it's reasonable.</li>
+  <li><strong>Their numbers come from their type and your level</strong>, so they grow with you but never outshine you.
+      Their hit points are a share of yours, and their attack bonus is your proficiency bonus plus a little.</li>
+  <li>Enemies can attack them. At 0 hit points a companion is <strong>down</strong>, out of the fight. On Gentle and Standard
+      they survive, badly hurt; on Hard they may die unless someone tends them.</li>
+  <li>A short rest heals half their wounds and a long rest all of them; either brings their talent back.</li>
+  <li>With companions beside you, the Game Master makes fights a little harder: about one more minion, or a sturdier enemy, for each.</li>
+</ul>
+${table(["Type", "AC", "Hit points", "To hit", "Damage", "Talent (once per rest)"], Object.values(KINDS).map((k) =>
+  [`<strong>${k.label}</strong>`, k.ac, `${Math.round(k.hp * 100)}% of yours`, `proficiency +${k.hit}`, `${k.damage} (${k.weapon}, ${k.range})`, `<strong>${k.talent}:</strong> ${esc(k.talentDesc)}`]))}
+<p class="note">Luck points are yours alone: you can spend one against an enemy attacking a companion, but not on a companion's own attack.</p>
 </section>
 
 <section id="hb-journal">

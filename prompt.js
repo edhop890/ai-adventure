@@ -14,11 +14,13 @@ export const TOOLS = [
     description:
       "The player character attacks with a weapon they carry. Name the weapon and the target, and give the target's armour class. " +
       "The app works out the attack bonus (Strength or Dexterity, proficiency), rolls to hit, handles critical hits and rolls the damage. " +
-      "Use it for every weapon attack by the player; never roll these yourself. Subtract the damage from the enemy's hit points yourself.",
+      "Use it for every weapon attack by the player; never roll these yourself. Subtract the damage from the enemy's hit points yourself. " +
+      "For a companion's attack, set by to their name: the app uses the companion's own numbers, and weapon can be left out.",
     input_schema: {
       type: "object",
       properties: {
-        weapon: { type: "string", description: "A weapon from the character's inventory, e.g. \"Longsword\", or \"Unarmed strike\"." },
+        weapon: { type: "string", description: "For the player character: a weapon from their inventory, e.g. \"Longsword\", or \"Unarmed strike\"." },
+        by: { type: "string", description: "Leave out when the player character attacks. A companion's name when a companion attacks." },
         target: { type: "string", description: "Who is attacked, e.g. \"the bandit captain\"." },
         target_ac: { type: "integer", description: "The target's armour class." },
         advantage: ADV,
@@ -27,7 +29,7 @@ export const TOOLS = [
         extra_damage: { type: "string", description: "Extra damage dice from an effect, e.g. \"1d6\" for Marked Prey." },
         bonus_dice: { type: "string", description: "A bonus die added to the attack roll from an effect, e.g. \"1d4\" from Blessing." },
       },
-      required: ["weapon", "target", "target_ac"],
+      required: ["target", "target_ac"],
       additionalProperties: false,
     },
   },
@@ -35,11 +37,13 @@ export const TOOLS = [
     name: "enemy_attack",
     description:
       "An enemy attacks the player character. Give the enemy's attack bonus and damage dice; the app rolls against the character's armour class " +
-      "(including any Warding Shield) and subtracts the damage from their hit points automatically. Call it once per enemy attack.",
+      "(including any Warding Shield) and subtracts the damage from their hit points automatically. Call it once per enemy attack. " +
+      "To attack one of the hero's companions instead, set target to the companion's name.",
     input_schema: {
       type: "object",
       properties: {
         attacker: { type: "string", description: "e.g. \"Goblin archer\"" },
+        target: { type: "string", description: "Leave out when the player character is attacked. A companion's name when the enemy attacks a companion." },
         attack_bonus: { type: "integer", description: "The enemy's bonus to hit." },
         damage: { type: "string", description: "Damage dice, e.g. \"1d6+2\"." },
         advantage: ADV,
@@ -160,6 +164,20 @@ export const TOOLS = [
         note: { type: "string", description: "A short note to keep on the sheet about the character themselves, e.g. 'Scar across the left hand'. Quests, clues, people and promises go in update_journal." },
         level_up: { type: "integer", description: "Number of levels gained (normally 1)." },
         rest: { type: "string", enum: ["short", "long"] },
+        add_companion: { type: "object", description: "Someone joins the hero as a companion (at most two). Their numbers come from kind and the hero's level.", properties: {
+          name: { type: "string" },
+          kind: { type: "string", enum: ["warrior", "archer", "scout", "healer", "mage", "beast"] },
+          description: { type: "string", description: "Who they are, in a phrase, e.g. \"a disgraced knight seeking his lord's pardon\"." },
+          attitude: { type: "string", description: "How they feel about the hero, e.g. loyal, wary, hired, devoted." },
+        }, required: ["name", "kind"], additionalProperties: false },
+        companion: { type: "object", description: "A change to one companion.", properties: {
+          name: { type: "string" },
+          hp_change: { type: "integer", description: "Negative for harm outside enemy_attack, positive for healing." },
+          attitude: { type: "string" },
+          use_talent: { type: "boolean", description: "The companion uses their talent (once per rest; see the sheet)." },
+          talent_target: { type: "string", description: "For a healer's Tend Wounds: another companion to heal instead of the hero." },
+          leaves: { type: "boolean", description: "They leave the hero for good, or die." },
+        }, required: ["name"], additionalProperties: false },
         end_encounter: { type: "boolean", description: "Set true when a fight or other encounter is over, to end effects that last an encounter, such as Warding Shield." },
       },
       additionalProperties: false,
@@ -231,6 +249,8 @@ SOLO HERO
 - The character adventures alone, with no party to share the blows, and the fights are tuned for that. Difficulty: ${d.label}.
 - Enemy guide (${key}): ${guideText(key)}
 - Use the guide as it stands for the hero's starting level (${start}); never make enemies tougher because the hero started at a higher level. As the hero gains levels beyond ${start}, add roughly 1 to enemies' AC and to-hit and about a quarter more HP for every two levels gained, or send more minions.
+- Companions: the hero may gain up to two through the story (hired, rescued, befriended, sworn), never just because the player asks. Add one with update_character add_companion, choosing the kind that fits them. Companions are people with their own minds, voices and limits: they may argue, refuse, have their own goals, and leave if badly treated (update attitude as it changes).
+- In a fight, you run the companions, not the player: after the hero acts, each companion who's up does one sensible thing (attack with attack by their name, use their talent with update_character companion use_talent, guard, help someone), described in a sentence or two so the hero stays at the centre. The player may ask them for something; they usually agree if it's reasonable. Enemies may attack companions too (enemy_attack with target). For each companion with the hero, enemies can be a little stronger: add a minion, or about a third more hit points to one enemy.
 - Never badly outnumber the hero: at most one tough enemy, or one average enemy with a couple of minions, or a handful of minions. A boss fight is the climax, and the boss fights alone or with minions only.
 - Enemies want to live. Most flee, surrender or bargain when hurt or when their leader falls. Many dangers can be talked down, sneaked past, tricked or avoided: leave those doors open, and let the player choose to fight.
 - Luck points: the hero has a few (shown on their sheet). The player may spend one, before a roll, on their own attack, check, save or spell attack, or on an enemy's attack against them: set luck true on that tool call only when the player has said so. The app tilts the roll one step and counts the point. Luck points return after a long rest. Don't spend them on the player's behalf.

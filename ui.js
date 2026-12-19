@@ -3,6 +3,7 @@ import {
   STATS, mod, fmtMod, profBonus, SKILLS, SPELLS, FEATURES, CLASSES, STAT_NAMES,
   attackStats, weaponsCarried, skillBonus, slotsMax, spellDc, spellAttack, sneakDice, ensureCharacter, luckLeft,
 } from "./rules.js";
+import { companionsHtml } from "./companions.js";
 
 const OUTCOME = { success: "Success", failure: "Failure", hit: "Hit", miss: "Miss", saved: "Saved", failed: "Failed" };
 
@@ -62,6 +63,7 @@ export function sheetHtml(ch) {
     <div class="stats-grid">${STATS.map((s) =>
       `<div class="stat${ch.saves.includes(s) ? " save" : ""}" title="${STAT_NAMES[s]}${ch.saves.includes(s) ? ": trained saving throw" : ""}"><small>${s}</small><b>${ch.stats[s]}</b><small>${fmtMod(mod(ch.stats[s]))}</small></div>`).join("")}</div>
     <div class="small">Proficiency bonus ${fmtMod(prof)} · Trained saves: ${ch.saves.join(", ")}</div>
+    ${companionsHtml(ch, prof)}
     <h4>Attacks <small>(to hit · damage)</small></h4>
     <ul class="plain">${attacks}</ul>
     ${casting ? `<h4>Spells <small>(save DC ${spellDc(ch)} · attack ${fmtMod(spellAttack(ch))})</small></h4>

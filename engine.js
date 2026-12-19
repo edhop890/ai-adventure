@@ -8,6 +8,7 @@ import {
   sheetText, ensureCharacter, luckLeft,
 } from "./rules.js";
 import { applyJournal } from "./journal.js";
+import { findCompanion, companionStats, addCompanion, woundCompanion, healCompanion, KINDS } from "./companions.js";
 
 const ADV = ["none", "advantage", "disadvantage"];
 const str = (v, field, { optional = false } = {}) => {
@@ -81,7 +82,36 @@ function check(ch, input) {
   };
 }
 
+// A companion's attack: their own numbers, from their type and the hero's level.
+function companionAttack(ch, input) {
+  const c = findCompanion(ch, str(input.by, "by"));
+  if (!c) throw new Error(`No companion called "${input.by}". Companions: ${(ch.companions ?? []).map((x) => x.name).join(", ") || "none"}.`);
+  const target = str(input.target, "target");
+  const ac = int(input.target_ac, "target_ac", { min: 1, max: 30 });
+  const s = companionStats(c, ch, profBonus(ch.level));
+  if (!s.hp) throw new Error(`${c.name} is down and can't attack.`);
+  if (input.luck === true) throw new Error("Luck points are the hero's own: they can't be spent on a companion's attack.");
+  const r = rollDice(`1d20+${s.toHit}`, adv(input.advantage));
+  const crit = r.natural === 20;
+  const hit = crit || (r.natural !== 1 && r.total >= ac);
+  const ev = { kind: "roll", reason: `${c.name} attacks ${target} (${s.weapon})`, ...r, dc: ac, dcLabel: "AC", outcome: hit ? "hit" : "miss", advantage: input.advantage,
+    detail: `companion, ${s.label.toLowerCase()} +${s.toHit}${crit ? ", natural 20: critical hit!" : r.natural === 1 ? ", natural 1: automatic miss" : ""}` };
+  const result = { hit, critical: crit, attack_total: r.total };
+  if (hit) {
+    const extra = dice(input.extra_damage, "extra_damage");
+    const surge = c.surge ? "2d8" : "";
+    const dmg = rollDice([s.damage, extra, surge].filter(Boolean).join("+"), "none", { crit });
+    dmg.total = Math.max(1, dmg.total);
+    ev.damage = { ...dmg, label: [surge && "Arcane Surge 2d8", extra && `${extra} extra`, crit && "critical: dice doubled"].filter(Boolean).join(", ") };
+    result.damage = dmg.total;
+    c.surge = false;
+  }
+  return { result, events: [ev] };
+}
+
 function attack(ch, input) {
+  // by: a companion's name when a companion attacks (the hero's own name, or nothing, for the hero)
+  if (input.by && String(input.by).trim().toLowerCase() !== ch.name.toLowerCase()) return companionAttack(ch, input);
   const weaponName = str(input.weapon, "weapon");
   const target = str(input.target, "target");
   const ac = int(input.target_ac, "target_ac", { min: 1, max: 30 });
@@ -122,7 +152,47 @@ function attack(ch, input) {
   return { result, events: [ev] };
 }
 
+// An enemy attacks a companion: against the companion's AC and hit points.
+function enemyAttackCompanion(ch, input, ctx) {
+  const c = findCompanion(ch, input.target);
+  if (!c) throw new Error(`No companion called "${input.target}". Leave target out when the enemy attacks ${ch.name}.`);
+  const attacker = str(input.attacker, "attacker");
+  const bonus = int(input.attack_bonus, "attack_bonus", { min: -5, max: 20 });
+  const damage = dice(input.damage, "damage");
+  if (!damage) throw new Error("damage is required, as dice notation such as 1d6+2.");
+  const prof = profBonus(ch.level);
+  const s = companionStats(c, ch, prof);
+  if (!s.hp) throw new Error(`${c.name} is already down.`);
+  const L = withLuck(ch, input, adv(input.advantage), { enemy: true });
+  const r = rollDice(`1d20${bonus ? fmtMod(bonus) : ""}`, L.adv);
+  const crit = r.natural === 20;
+  const hit = crit || (r.natural !== 1 && r.total >= s.ac);
+  const ev = { kind: "roll", reason: `${attacker} attacks ${c.name}${input.reason ? ` (${String(input.reason).slice(0, 80)})` : ""}`, ...r, dc: s.ac, dcLabel: "AC", outcome: hit ? "hit" : "miss", advantage: L.adv,
+    detail: `${c.name}'s AC ${s.ac}${crit ? ", natural 20: critical hit!" : ""}${luckNote(ch, L)}` };
+  const events = [ev];
+  const result = { hit, critical: crit, attack_total: r.total, companion_ac: s.ac };
+  if (hit) {
+    const dmg = rollDice(damage, "none", { crit });
+    dmg.total = Math.max(1, dmg.total);
+    ev.damage = { ...dmg, label: crit ? "critical: dice doubled" : "" };
+    const before = s.hp;
+    woundCompanion(c, ch, prof, dmg.total);
+    const after = companionStats(c, ch, prof).hp;
+    events.push({ kind: "change", changes: [`${c.name} HP ${before} → ${after}`] });
+    result.damage = dmg.total;
+  }
+  const now = companionStats(c, ch, prof);
+  result.companion_hp = `${now.hp}/${now.maxHp}`;
+  if (!now.hp) {
+    result.companion_status = ctx?.difficulty === "hard"
+      ? `down at 0 HP and dying: unless ${ch.name} or another companion tends them before the fight ends, they may die (if they do, remove them with update_character companion leaves)`
+      : "down at 0 HP: out of the fight, badly hurt but alive. They recover with rest";
+  }
+  return { result, events };
+}
+
 function enemyAttack(ch, input, ctx) {
+  if (input.target && String(input.target).trim().toLowerCase() !== ch.name.toLowerCase()) return enemyAttackCompanion(ch, input, ctx);
   const attacker = str(input.attacker, "attacker");
   const bonus = int(input.attack_bonus, "attack_bonus", { min: -5, max: 20 });
   const damage = dice(input.damage, "damage");
@@ -258,8 +328,54 @@ function updateCharacter(ch, input) {
     end_encounter: input.end_encounter === true,
     rest: input.rest === undefined ? undefined : ["short", "long"].includes(input.rest) ? input.rest : (() => { throw new Error("rest must be short or long."); })(),
   };
-  const changes = applyUpdate(ch, u);
-  return { result: `Updated. Sheet now:\n${sheetText(ch)}`, events: changes.length ? [{ kind: "change", changes }] : [] };
+  const pre = [];
+  const extra = {};
+  if (input.add_companion !== undefined) pre.push(addCompanion(ch, input.add_companion));
+  if (input.companion !== undefined) companionUpdate(ch, input.companion, pre, extra);
+  const changes = [...pre, ...applyUpdate(ch, u)];
+  const result = `Updated.${extra.talent ? ` ${extra.talent}` : ""} Sheet now:\n${sheetText(ch)}`;
+  return { result, events: changes.length ? [{ kind: "change", changes }] : [] };
+}
+
+// Changes to one companion: hit points, attitude, a talent used, or leaving the party.
+function companionUpdate(ch, cu, changes, extra) {
+  if (!cu || typeof cu !== "object") throw new Error("companion must be an object with the companion's name.");
+  const c = findCompanion(ch, cu.name);
+  if (!c) throw new Error(`No companion called "${cu.name}". Companions: ${(ch.companions ?? []).map((x) => x.name).join(", ") || "none"}.`);
+  const prof = profBonus(ch.level);
+  const hp = int(cu.hp_change, "companion.hp_change", { optional: true, min: -500, max: 500 });
+  if (hp > 0) changes.push(healCompanion(c, ch, prof, hp));
+  else if (hp < 0) {
+    const before = companionStats(c, ch, prof).hp;
+    woundCompanion(c, ch, prof, -hp);
+    changes.push(`${c.name} HP ${before} → ${companionStats(c, ch, prof).hp}`);
+  }
+  if (cu.attitude) { c.attitude = String(cu.attitude).slice(0, 30); changes.push(`${c.name} is now ${c.attitude}`); }
+  if (cu.use_talent === true) {
+    const s = companionStats(c, ch, prof);
+    if (c.talentUsed) throw new Error(`${c.name} has already used ${s.talent} since their last rest.`);
+    if (!s.hp) throw new Error(`${c.name} is down and can't use ${s.talent}.`);
+    c.talentUsed = true;
+    if (c.kind === "healer") {
+      const r = rollDice(`1d8+${ch.level}`);
+      const other = cu.talent_target && String(cu.talent_target).trim().toLowerCase() !== ch.name.toLowerCase() ? findCompanion(ch, cu.talent_target) : null;
+      if (cu.talent_target && other === undefined) throw new Error(`No companion called "${cu.talent_target}".`);
+      if (other) changes.push(`${c.name} tends ${other.name}: ${healCompanion(other, ch, prof, r.total)}`);
+      else { changes.push(`${c.name} tends your wounds: ${hpChange(ch, r.total)}`); }
+      extra.talent = `${s.talent} healed ${r.total}.`;
+    } else if (c.kind === "mage") {
+      c.surge = true;
+      changes.push(`${c.name} gathers an Arcane Surge`);
+      extra.talent = "Arcane Surge: their next attack adds 2d8 automatically.";
+    } else {
+      changes.push(`${c.name}: ${s.talent}`);
+      extra.talent = `${s.talent}: ${s.talentDesc} Apply it with advantage or disadvantage on that roll.`;
+    }
+  }
+  if (cu.leaves === true) {
+    ch.companions = ch.companions.filter((x) => x !== c);
+    changes.push(`${c.name} leaves you`);
+  }
 }
 
 // Adds a fact to the Game Master's hidden notebook. Shows nothing in the story.
