@@ -2,7 +2,8 @@
 // The Game Master records them through update_journal ("places"). Like the journal, they live
 // on the character record, so Undo and Regenerate put them back with the rest of the sheet.
 //
-// ch.places = [{name, region, desc, visited, links: [{to, how}]}]; ch.here = the hero's place.
+// ch.places = [{name, region, desc, visited, within, links: [{to, how}]}]; ch.here = the hero's place.
+// within names the place another is inside (an inn within a town); it is drawn joined to it.
 // A link is stored once, on either end, and drawn both ways.
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -26,6 +27,7 @@ export function applyPlaces(ch, list, routes = []) {
   if (!Array.isArray(routes)) throw new Error("routes must be a list.");
   const found = [], heard = [], routes_ = []; // routes_: the new routes, for the log
   let arrived = "";
+  const updated = []; // known places whose details changed, for the log if nothing else did
   const add = (name, fields) => {
     const p = { name: clip(name, 60), region: "", desc: "", visited: false, links: [], ...fields };
     ch.places.push(p);
@@ -37,7 +39,7 @@ export function applyPlaces(ch, list, routes = []) {
     if (!to || key(to) === key(p.name)) return;
     let q = find(ch, to);
     if (!q) { q = add(to, { region: p.region }); heard.push(q.name); }
-    const how = clip(howText, 60);
+    const how = clip(howText, 100);
     const existing = p.links.find((x) => key(x.to) === key(q.name)) ?? q.links.find((x) => key(x.to) === key(p.name));
     if (existing) { if (how) existing.how = how; }
     else { p.links.push({ to: q.name, how }); routes_.push(`${p.name} to ${q.name}`); }
@@ -49,9 +51,19 @@ export function applyPlaces(ch, list, routes = []) {
     let p = find(ch, name);
     if (!p) { p = add(name, {}); (going ? found : heard).push(p.name); }
     else if (going && !p.visited) { found.push(p.name); heard.splice(heard.indexOf(p.name) >>> 0, 1); }
+    const before = `${p.region}|${p.desc}|${p.within ?? ""}`;
     if (item.region) p.region = clip(item.region, 40);
-    if (item.description) p.desc = clip(item.description, 200);
+    if (item.description) p.desc = clip(item.description, 240);
     if (going) p.visited = true;
+    const inside = clip(item.within, 60);
+    if (inside && key(inside) !== key(p.name)) {
+      let q = find(ch, inside);
+      if (!q) { q = add(inside, { region: p.region }); (going ? found : heard).push(q.name); }
+      if (going && !q.visited) { q.visited = true; if (!found.includes(q.name)) found.push(q.name); const h = heard.indexOf(q.name); if (h >= 0) heard.splice(h, 1); }
+      if (key(q.within) !== key(p.name)) p.within = q.name; // never inside each other
+      if (!p.region && q.region) p.region = q.region;
+    }
+    if (`${p.region}|${p.desc}|${p.within ?? ""}` !== before && !found.includes(p.name) && !heard.includes(p.name)) updated.push(p.name);
     if (item.here && key(ch.here) !== key(p.name)) { ch.here = p.name; arrived = p.name; }
     for (const l of item.links ?? []) link(p, l?.to, l?.how);
   }
@@ -66,16 +78,20 @@ export function applyPlaces(ch, list, routes = []) {
   while (ch.places.length > MAX_PLACES) {
     const i = ch.places.findIndex((p) => !p.visited && key(p.name) !== key(ch.here));
     const [gone] = ch.places.splice(i >= 0 ? i : 0, 1);
-    for (const p of ch.places) p.links = p.links.filter((l) => key(l.to) !== key(gone.name));
+    for (const p of ch.places) {
+      p.links = p.links.filter((l) => key(l.to) !== key(gone.name));
+      if (p.within && key(p.within) === key(gone.name)) delete p.within;
+    }
   }
   const others = found.filter((n) => n !== arrived);
   const list3 = (xs) => xs.length > 3 ? `${xs.slice(0, 3).join(", ")} and ${xs.length - 3} more` : xs.join(", ");
-  return [
+  const out = [
     arrived ? `You are at ${arrived}` : "",
     others.length ? `New place${others.length > 1 ? "s" : ""}: ${list3(others)}` : "",
     heard.length ? `Heard of: ${list3(heard)}` : "",
     routes_.length === 1 ? `Route: ${routes_[0]}` : routes_.length ? `${routes_.length} routes on the map` : "",
   ].filter(Boolean);
+  return out.length || !updated.length ? out : [`Map updated: ${list3(updated)}`];
 }
 
 /** Every connection once, as [a, b, how]. */
@@ -95,13 +111,18 @@ function edges(ch) {
 /** The places for the Game Master. */
 export function placesText(ch) {
   ensurePlaces(ch);
-  if (!ch.places.length) return "";
-  const routes = (p) => edges(ch).filter(([a, b]) => a === p || b === p).map(([a, b, how]) => `${(a === p ? b : a).name}${how ? ` (${how})` : ""}`);
-  return `PLACES (visited or heard of)${ch.here ? `. ${ch.name} is now at ${ch.here}` : ""}\n` + ch.places.map((p) => {
+  const current = `Current place: ${ch.here || "not recorded"}. If ${ch.name} has moved, send the new place in update_journal places with here true.`;
+  if (!ch.places.length) return `PLACES: none recorded yet. ${current}`;
+  const all = edges(ch);
+  const routes = (p) => all.filter(([a, b]) => a === p || b === p).map(([a, b, how]) => `${(a === p ? b : a).name}${how ? ` (${how})` : ""}`);
+  return `PLACES (visited or heard of)\n${current}\n` + ch.places.map((p) => {
     const r = routes(p);
-    return `- ${p.name}${p.region ? `, ${p.region}` : ""} [${p.visited ? "visited" : "heard of"}]${p.desc ? `: ${p.desc}` : ""}${r.length ? `. Routes to ${r.join(", ")}` : ""}`;
+    return `- ${p.name}${p.within ? `, inside ${p.within}` : ""}${p.region ? `, ${p.region}` : ""} [${p.visited ? "visited" : "heard of"}]${p.desc ? `: ${p.desc}` : ""}${r.length ? `. Routes to ${r.join(", ")}` : ""}`;
   }).join("\n");
 }
+
+/** Each place inside another, as [inner, outer]. */
+const insides = (ch) => ch.places.filter((p) => p.within).map((p) => [p, find(ch, p.within)]).filter(([, q]) => q);
 
 // ---------- the diagram ----------
 // A small force layout: linked places pull together, all places push apart, and places of the
@@ -118,6 +139,7 @@ function layout(ch) {
   });
   const byName = new Map(nodes.map((n) => [key(n.p.name), n]));
   const links = edges(ch).map(([a, b]) => [byName.get(key(a.name)), byName.get(key(b.name))]);
+  const inner = insides(ch).map(([a, b]) => [byName.get(key(a.name)), byName.get(key(b.name))]);
   const regions = [...new Set(ch.places.map((p) => p.region || ""))];
   for (let it = 0; it < 300; it++) {
     const t = 1 - it / 300; // cooling
@@ -134,6 +156,12 @@ function layout(ch) {
       f[i].x += dx / d * k * 10; f[i].y += dy / d * k * 10;
       f[j].x -= dx / d * k * 10; f[j].y -= dy / d * k * 10;
     }
+    for (const [a, b] of inner) { // a place inside another sits close beside it
+      const i = nodes.indexOf(a), j = nodes.indexOf(b);
+      const dx = b.x - a.x, dy = b.y - a.y, d = Math.max(Math.hypot(dx, dy), 1), k = (d - 55) * 0.1;
+      f[i].x += dx / d * k * 10; f[i].y += dy / d * k * 10;
+      f[j].x -= dx / d * k * 5; f[j].y -= dy / d * k * 5;
+    }
     for (const r of regions) {
       const ms = nodes.filter((n) => (n.p.region || "") === r);
       const cx = ms.reduce((s, n) => s + n.x, 0) / ms.length, cy = ms.reduce((s, n) => s + n.y, 0) / ms.length;
@@ -148,14 +176,14 @@ function layout(ch) {
     });
   }
   for (const n of nodes) remembered.set(key(n.p.name), { x: n.x, y: n.y });
-  return { nodes, links, regions };
+  return { nodes, links, inner, regions };
 }
 
 /** The places diagram as SVG, with a legend of regions. */
 export function mapHtml(ch) {
   ensurePlaces(ch);
   if (!ch.places.length) return `<p class="empty">Places you visit or hear of will appear here, joined by the roads and routes between them.</p>`;
-  const { nodes, links, regions } = layout(ch);
+  const { nodes, links, inner, regions } = layout(ch);
   const pad = 70;
   const xs = nodes.map((n) => n.x), ys = nodes.map((n) => n.y);
   const minX = Math.min(...xs) - pad, minY = Math.min(...ys) - pad / 1.5;
@@ -167,13 +195,14 @@ export function mapHtml(ch) {
     const how = routes[i][2];
     return `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" class="route${a.p.visited && b.p.visited ? "" : " unknown"}"><title>${esc(a.p.name)} to ${esc(b.p.name)}${how ? `: ${esc(how)}` : ""}</title></line>`
       + (how ? `<text x="${((a.x + b.x) / 2).toFixed(1)}" y="${((a.y + b.y) / 2 - 4).toFixed(1)}" class="how">${esc(how)}</text>` : "");
-  }).join("");
+  }).join("") + inner.map(([a, b]) =>
+    `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" class="within"><title>${esc(a.p.name)} is in ${esc(b.p.name)}</title></line>`).join("");
   const dots = nodes.map(({ p, x, y }) => {
     const here = key(p.name) === hereKey;
     return `<g class="place${p.visited ? " visited" : " heard"}${here ? " here" : ""}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})">
-      <title>${esc(p.name)}${p.region ? `, ${esc(p.region)}` : ""}${p.visited ? "" : " (heard of)"}${p.desc ? `\n${esc(p.desc)}` : ""}</title>
+      <title>${esc(p.name)}${p.within ? `, in ${esc(p.within)}` : ""}${p.region ? `, ${esc(p.region)}` : ""}${p.visited ? "" : " (heard of)"}${p.desc ? `\n${esc(p.desc)}` : ""}</title>
       ${here ? `<circle r="13" class="here-ring" style="stroke:${colour(p)}"/>` : ""}
-      <circle r="7" style="${p.visited ? `fill:${colour(p)};stroke:${colour(p)}` : `stroke:${colour(p)}`}"/>
+      <circle r="${p.within ? 5 : 7}" style="${p.visited ? `fill:${colour(p)};stroke:${colour(p)}` : `stroke:${colour(p)}`}"/>
       <text y="20" class="name">${esc(p.name)}</text>
     </g>`;
   }).join("");
@@ -186,6 +215,6 @@ export function mapHtml(ch) {
       ${legend}
       <li><span class="swatch filled"></span>visited</li><li><span class="swatch hollow"></span>heard of</li>
     </ul>
-    ${here ? `<p class="here-line">You are at <b>${esc(here.name)}</b>${here.desc ? `: ${esc(here.desc)}` : ""}</p>` : ""}
-    <ul class="place-list">${ch.places.map((p) => `<li${p.visited ? "" : ` class="heard"`}><b>${esc(p.name)}</b>${p.region ? ` <small>(${esc(p.region)})</small>` : ""}${p.visited ? "" : ` <small>heard of</small>`}${p.desc ? `<div class="desc">${esc(p.desc)}</div>` : ""}</li>`).join("")}</ul>`;
+    ${here ? `<p class="here-line">You are at <b>${esc(here.name)}</b>${here.within ? ` in ${esc(here.within)}` : ""}${here.desc ? `: ${esc(here.desc)}` : ""}</p>` : ""}
+    <ul class="place-list">${ch.places.map((p) => `<li${p.visited ? "" : ` class="heard"`}><b>${esc(p.name)}</b>${p.within ? ` <small>in ${esc(p.within)}</small>` : ""}${p.region ? ` <small>(${esc(p.region)})</small>` : ""}${p.visited ? "" : ` <small>heard of</small>`}${p.desc ? `<div class="desc">${esc(p.desc)}</div>` : ""}</li>`).join("")}</ul>`;
 }

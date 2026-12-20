@@ -255,8 +255,10 @@ ${table(["Class", "Items", "Gold"], Object.entries(CLASSES).map(([n, c]) => [`<s
 
 <section id="hb-companions">
 <h2>Companions</h2>
-<p>Up to ${MAX_COMPANIONS} companions can travel with you. They join through the story (hired, rescued, befriended),
-not just because you ask, and they're people with their own minds: they may argue, refuse, or leave if badly treated.</p>
+<p>Up to ${MAX_COMPANIONS} companions can travel with you. Someone becomes a companion when they choose to travel with you
+and share your dangers: hired, rescued, befriended, sworn, or simply asked. You can invite someone, and they decide in character:
+they may agree, refuse or bargain. Once they join, they appear on your sheet. They stay people with their own minds:
+they may argue, refuse, or leave if badly treated. Only their fighting numbers come from the table below.</p>
 <ul>
   <li><strong>The Game Master runs them in fights.</strong> After you act, each companion who's still up does one thing:
       attacks, uses their talent, guards or helps. You can ask them for something, and they'll usually agree if it's reasonable.</li>
@@ -277,7 +279,10 @@ ${table(["Type", "AC", "Hit points", "To hit", "Damage", "Talent (once per rest)
 <p>The <strong>Journal</strong> tab, beside your character sheet, is your hero's memory, and the Game Master's too.</p>
 <ul>
   <li><strong>Quests, clues, people and promises</strong> are written in by the Game Master as they happen. It records only
-      what your hero has seen or been told, never its secrets. Each change also appears in the story as a 📓 line.</li>
+      what your hero has seen or been told, never its secrets. Each change also appears in the story as a 📓 line.
+      People you've only heard of are marked so. When the clue list grows long, the oldest clues move to
+      <strong>Older clues</strong> below it rather than being lost.</li>
+  <li>If the Game Master describes a journal change without actually recording it, a notice says so, and it's reminded next turn.</li>
   <li><strong>Your own notes</strong> are yours to write. The Game Master reads them too, as what you believe, not as facts.</li>
   <li><strong>The story so far:</strong> when an adventure grows long, its oldest part is written up as a short chapter,
       and the chapter is sent to the Game Master instead of the full text. Nothing is deleted: the full story stays in your save.
@@ -293,6 +298,7 @@ ${table(["Type", "AC", "Hit points", "To hit", "Damage", "Talent (once per rest)
 <ul>
   <li>Filled circles are places you've visited; dashed ones you've only heard of. A ring marks where you are now.</li>
   <li>Colours show regions. Dashed lines are routes you haven't travelled both ends of; labels say how far or how.</li>
+  <li>A place inside another (an inn in a town, a chapel in a castle) is drawn as a small circle joined to it by a dotted line.</li>
   <li>It shows how places connect, not true distances or directions: it's a diagram, not a surveyed map.</li>
   <li>The Game Master records places as you hear of them and reach them, and it is told to keep distances consistent
       with what's recorded.</li>

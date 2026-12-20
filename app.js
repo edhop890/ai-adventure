@@ -8,6 +8,7 @@ import { fetchModels, priceLabel } from "./openrouter.js";
 import { namesOptionsHtml, styleFromOutline } from "./names.js";
 import { scrollToEnd, showStart, showLatestTurn, keepPlace, nudge } from "./scroll.js";
 import { listCampaigns, getCampaign, saveCampaign, deleteCampaign, loadSettings, saveSettings } from "./storage.js";
+import { stripMechanics, claimedJournal, missedJournalNote } from "./mechanics.js";
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -373,6 +374,27 @@ async function prepareOutline() {
 
 // regenerating: the latest turn has been rolled back and is being written again; the new
 // reply is added as another version of it instead of as a new turn.
+// Events since the player's latest message: any journal changes the GM claimed but didn't record.
+function missedSinceLastPlayer(log) {
+  const out = [];
+  for (let i = log.length - 1; i >= 0 && log[i].kind !== "player"; i--) if (log[i].missedJournal) out.push(...log[i].missedJournal);
+  return out;
+}
+
+// Takes out any mechanics block the GM wrote itself (from the story shown and the story kept),
+// and notes journal changes it claimed there without calling update_journal.
+function cleanTurn(r, before) {
+  const gmText = r.events.filter((e) => e.kind === "gm").map((e) => e.text).join("\n");
+  const missed = r.events.some((e) => e.kind === "journal") ? [] : claimedJournal(gmText);
+  r.events = r.events.map((e) => e.kind === "gm" ? { ...e, text: stripMechanics(e.text) } : e).filter((e) => e.kind !== "gm" || e.text);
+  if (missed.length) r.events.push({ kind: "notice", text: "The Game Master described journal changes without recording them. It will be reminded next turn.", missedJournal: missed });
+  for (const m of r.messages.slice(before)) {
+    if (m.role !== "assistant" || !Array.isArray(m.content)) continue;
+    m.content = m.content.map((b) => b.type === "text" ? { ...b, text: stripMechanics(b.text) } : b).filter((b) => b.type !== "text" || b.text);
+    if (!m.content.length) m.content = [{ type: "text", text: "…" }];
+  }
+}
+
 async function takeTurn(text, { hidden = false, regenerating = false } = {}) {
   if (busy) return;
   if (!isReady(settings)) { openSettings(); return; }
@@ -392,7 +414,7 @@ async function takeTurn(text, { hidden = false, regenerating = false } = {}) {
     gmText(ev) {
       const isNew = !els.has(ev);
       if (isNew) els.set(ev, appendEntry(`<div class="entry gm"></div>`));
-      els.get(ev).innerHTML = paragraphs(ev.text);
+      els.get(ev).innerHTML = paragraphs(stripMechanics(ev.text));
       if (isNew) replyStarted(els.get(ev)); else scrollDown();
     },
     event(ev) { replyStarted(appendEntry(entryHtml(ev))); },
@@ -404,7 +426,11 @@ async function takeTurn(text, { hidden = false, regenerating = false } = {}) {
       // A failed chapter isn't a failed turn: the whole story is sent instead, and it's tried again next turn.
       try { await writeChapters(abort.signal); } catch (err) { if (abort.signal.aborted) throw err; console.warn("No chapter written:", err); }
     }
-    const r = await playTurn({ campaign, settings, playerText: text, signal: abort.signal, ui });
+    // If the Game Master described journal changes last turn without recording them, remind it.
+    const note = missedJournalNote(missedSinceLastPlayer(campaign.log));
+    const before = campaign.messages.length;
+    const r = await playTurn({ campaign, settings, playerText: note ? `${note}\n\n${text}` : text, signal: abort.signal, ui });
+    cleanTurn(r, before);
     if (!regenerating) {
       campaign.checkpoints = [...(campaign.checkpoints ?? []), {
         messages: campaign.messages.length, log: campaign.log.length,

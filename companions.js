@@ -80,7 +80,7 @@ export function restCompanions(ch, kind) {
 /** The companions for the Game Master. */
 export function companionsText(ch, prof) {
   const cs = ensureCompanions(ch);
-  if (!cs.length) return "";
+  if (!cs.length) return "Companions: none. (Anyone who has joined the hero must be added with add_companion.)";
   return "Companions (you run them):\n" + cs.map((c) => {
     const s = companionStats(c, ch, prof);
     return `- ${c.name}, ${s.label.toLowerCase()}${c.desc ? ` (${c.desc})` : ""}, ${c.attitude}: HP ${s.hp}/${s.maxHp}${s.hp ? "" : " (down)"}, AC ${s.ac}, ${s.weapon} +${s.toHit} to hit, ${s.damage} damage (${s.range}). `

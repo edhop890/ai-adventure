@@ -11,9 +11,10 @@ import { applyJournal } from "./journal.js";
 import { findCompanion, companionStats, addCompanion, woundCompanion, healCompanion, KINDS } from "./companions.js";
 
 const ADV = ["none", "advantage", "disadvantage"];
-const str = (v, field, { optional = false } = {}) => {
+const str = (v, field, { optional = false, max = 200 } = {}) => {
   if (v === undefined || v === null || v === "") { if (optional) return undefined; throw new Error(`${field} is required.`); }
-  return String(v).slice(0, 200);
+  if (typeof v === "object") throw new Error(`${field} must be text, not a list or object.`);
+  return String(v).slice(0, max);
 };
 const int = (v, field, { optional = false, min = -100, max = 100 } = {}) => {
   if (v === undefined || v === null || v === "") { if (optional) return undefined; throw new Error(`${field} is required.`); }
@@ -322,7 +323,7 @@ function updateCharacter(ch, input) {
     hp_change: int(input.hp_change, "hp_change", { optional: true, min: -500, max: 500 }),
     gold_change: int(input.gold_change, "gold_change", { optional: true, min: -100000, max: 100000 }),
     level_up: int(input.level_up, "level_up", { optional: true, min: 0, max: 5 }),
-    note: str(input.note, "note", { optional: true }),
+    note: str(input.note, "note", { optional: true, max: 300 }),
     add_items: input.add_items === undefined ? undefined : [].concat(input.add_items).map(String),
     remove_items: input.remove_items === undefined ? undefined : [].concat(input.remove_items).map(String),
     end_encounter: input.end_encounter === true,
@@ -380,9 +381,9 @@ function companionUpdate(ch, cu, changes, extra) {
 
 // Adds a fact to the Game Master's hidden notebook. Shows nothing in the story.
 function recordSecret(ch, input, ctx) {
-  const note = str(input.note, "note");
+  const note = str(input.note, "note", { max: 600 });
   if (!ctx?.secrets) throw new Error("The notebook isn't available right now.");
-  ctx.secrets.notes.push(note.slice(0, 400));
+  ctx.secrets.notes.push(note);
   return { result: "Recorded in your secret notes.", events: [] };
 }
 

@@ -202,6 +202,8 @@ dialog.wide { width: min(900px, 96vw); }
 #journal-tab ul { margin: 0; padding-left: 1.1em; }
 #journal-tab li { margin: .25em 0; }
 #journal-tab li.done, #journal-tab li.failed, #journal-tab li.kept, #journal-tab li.broken { color: var(--muted); }
+#journal-tab .old-clues { margin-top: .4em; color: var(--muted); font-size: .92em; }
+#journal-tab .old-clues summary { cursor: pointer; }
 #journal-tab .desc { color: var(--muted); font-size: .92em; }
 #journal-tab .empty { color: var(--muted); font-style: italic; margin: 0; }
 #journal-tab textarea { width: 100%; box-sizing: border-box; font: inherit; }
@@ -215,6 +217,7 @@ dialog.wide { width: min(900px, 96vw); }
 .places-map { width: 100%; height: auto; max-height: 60vh; display: block; margin: .5em 0; }
 .places-map .route { stroke: var(--muted); stroke-width: 1.6; }
 .places-map .route.unknown { stroke-dasharray: 4 4; opacity: .7; }
+.places-map .within { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 1 3; opacity: .8; }
 .places-map .how { font-size: 9px; fill: var(--muted); text-anchor: middle; font-family: system-ui, sans-serif; }
 .places-map .place circle { fill: var(--panel); stroke-width: 2.5; }
 .places-map .place.heard circle { stroke-dasharray: 3 2; }

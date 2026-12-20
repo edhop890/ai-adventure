@@ -163,7 +163,9 @@ Player's Handbook.
 
 ## Companions
 
-Up to two companions can join the hero through the story. The Game Master picks a type (warrior,
+Up to two companions can join the hero: anyone who chooses to travel with the hero and share their
+dangers, whether hired, rescued, befriended or simply invited (the player may ask; the character
+may agree, refuse or bargain). The Game Master adds them to the sheet as soon as they join, picks a type (warrior,
 archer, scout, healer, mage or beast) and runs them in fights; their numbers come from the type
 and the hero's level (`companions.js`), so they help without outshining the hero. Enemies can
 attack them, they can be knocked down, and they rest and heal with the hero. The handbook lists
@@ -173,7 +175,14 @@ each type's numbers and talent.
 
 The **Journal** tab beside the character sheet holds the hero's quests, clues, people met and
 promises. The Game Master fills it in with the `update_journal` tool, recording only what the hero
-knows. You can add your own notes there too, and the Game Master reads them.
+knows. People only heard of are marked as such, and when the clue list passes 60 the oldest clues
+move to an "Older clues" archive instead of being dropped. You can add your own notes there too,
+and the Game Master reads them.
+
+The Game Master's replies are shown as the story, so the app keeps its own record of each turn's rolls
+and changes (`mechanics.js`) and gives it to the Game Master with the player's next message, never in
+its own replies. If the Game Master writes a record of journal changes instead of calling the tool,
+the record is removed from the story, a notice says so, and the Game Master is reminded next turn.
 
 When an adventure grows long, its oldest turns are written up as a chapter of 150 to 250 words
 (`chapters.js`). From then on the Game Master gets the chapters, the journal and the newest turns
@@ -185,7 +194,8 @@ journal under "The story so far".
 
 The **Map** tab draws the places the hero has visited or heard of, coloured by region, joined by the
 routes between them, with the hero's current place ringed (`places.js`). The Game Master records
-places with the same `update_journal` tool. It's a diagram of connections, not a geographic map:
+places with the same `update_journal` tool, and it's reminded of the hero's current place every turn.
+A place inside another (an inn in a town) gives it as `within` and is drawn beside it. It's a diagram of connections, not a geographic map:
 an AI can't keep exact distances and directions consistent enough to draw one.
 
 ## The secret outline

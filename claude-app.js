@@ -8,6 +8,7 @@ import { executeTool } from "./engine.js";
 import { styleFromOutline, freshNamesText, namesOptionsHtml } from "./names.js";
 import { classInfoHtml, esc, entryHtml, sheetHtml, statsHtml, swipeBarHtml } from "./ui.js";
 import { journalHtml, chaptersHtml } from "./journal.js";
+import { stripMechanics, claimedJournal, appRecord, missedJournalNote } from "./mechanics.js";
 import { mapHtml } from "./places.js";
 import { chapterPrompt, mergePrompt, parseChapter, mergeCount, chaptersEnd, memoryOf } from "./chapters.js";
 
@@ -214,7 +215,7 @@ async function writeChapters(signal) {
     note.textContent = "The Game Master is writing up the earlier story as a chapter";
     $("#log").append(note);
     try {
-      const story = turns.slice(start, end).map((t) => `${t.player ? `PLAYER: ${t.player}` : "(The adventure begins.)"}\n\nGAME MASTER: ${t.gm}`).join("\n\n");
+      const story = turns.slice(start, end).map((t) => `${t.player ? `PLAYER: ${t.player}` : "(The adventure begins.)"}\n\nGAME MASTER: ${stripMechanics(t.gm)}`).join("\n\n");
       const chapters = campaign.chapters ?? [];
       const opts = { signal, cache: false, modelTier: "default", effort: "low" };
       const r = await sample(chapterPrompt(campaign.setup, campaign.character, story, chapters), opts);
@@ -287,7 +288,7 @@ function swipeBar() {
 async function regenerate() {
   const last = campaign?.turns.at(-1);
   if (!last || busy) return;
-  const alts = last.alts ?? [{ events: last.events, gm: last.gm, character: campaign.character, notes: campaign.secrets.notes, rerolled: false }];
+  const alts = last.alts ?? [{ events: last.events, gm: last.gm, missedJournal: last.missedJournal, character: campaign.character, notes: campaign.secrets.notes, rerolled: false }];
   const current = last.current ?? 0;
   const restore = () => { // put the version that was showing back
     campaign.turns.push(last);
@@ -308,7 +309,8 @@ async function showVersion(i) {
   const t = campaign.turns.at(-1);
   if (!t?.alts || i < 0 || i >= t.alts.length) return;
   const v = t.alts[i];
-  Object.assign(t, { events: v.events, gm: v.gm, current: i });
+  Object.assign(t, { events: v.events, gm: v.gm, missedJournal: v.missedJournal, current: i });
+  if (!v.missedJournal) delete t.missedJournal;
   campaign.character = v.character;
   campaign.secrets.notes = v.notes;
   renderTurns();
@@ -342,22 +344,16 @@ function interleave(text, marks) {
   const out = [];
   let pos = 0;
   for (const m of marks) {
-    const seg = text.slice(pos, m.at).trim();
+    const seg = stripMechanics(text.slice(pos, m.at));
     if (seg) out.push({ kind: "gm", text: seg });
     out.push(m.ev);
     pos = Math.max(pos, m.at);
   }
-  const rest = text.slice(pos).trim();
+  const rest = stripMechanics(text.slice(pos));
   if (rest) out.push({ kind: "gm", text: rest });
   return out;
 }
 
-function mechanicsNote(events) {
-  const lines = events.filter((e) => e.kind === "roll" || e.changes).map((e) => e.kind === "roll"
-    ? `Roll: ${e.reason}: ${e.notation} = ${e.total}${e.dc != null ? ` vs ${e.dcLabel ?? "DC"} ${e.dc}, ${e.outcome}` : ""}${e.damage ? `, ${e.damage.total} damage` : ""}`
-    : `${e.kind === "journal" ? "Journal" : "Sheet"}: ${e.changes.join("; ")}`);
-  return lines.length ? `\n\n<mechanics>\n${lines.join("\n")}\n</mechanics>` : "";
-}
 
 const bytes = (s) => new TextEncoder().encode(s).length;
 
@@ -367,7 +363,7 @@ function storyText() {
   let used = 0;
   for (let i = campaign.turns.length - 1; i >= chaptersEnd(campaign); i--) { // older turns are in the chapters
     const t = campaign.turns[i];
-    const part = `${t.player ? `PLAYER: ${t.player}\n\n` : ""}GAME MASTER: ${t.gm}`;
+    const part = `${t.player ? `PLAYER: ${t.player}\n\n` : ""}GAME MASTER: ${stripMechanics(t.gm)}`;
     if (used + bytes(part) > OUTLINE_STORY_BUDGET) { parts.unshift("(The earliest part of the story is left out.)"); break; }
     used += bytes(part);
     parts.unshift(part);
@@ -418,25 +414,33 @@ function buildInput(text, secrets) {
 
 ABOUT THIS APP
 - Your reply is shown straight to the player as the story. Write only narration and dialogue.
-- After each of your turns the app records rolls and sheet changes in <mechanics> tags. Never write those tags yourself.
+- Before each player message, the app adds an <app_record> of the rolls and sheet and journal changes from your previous turn, and sometimes an <app_note>. They're written by the app for you alone. Never write records, tags or summaries of rolls, the sheet or the journal yourself: the tools make those changes, and writing them doesn't.
 ${toolsOk ? "" : "- The rules tools are unavailable on this device: decide uncertain outcomes fairly yourself using the numbers on the sheet, and say plainly when the character fails or is hurt.\n"}`;
+  // Each past turn: the player's message (after the app's record of the turn before it), then
+  // the Game Master's narration alone.
+  const record = (t) => { const r = t && appRecord(t.events); return r ? `<app_record>\n${r}\n</app_record>\n\n` : ""; };
   const past = [];
   let used = bytes(rules) + bytes(sheetText(campaign.character)) + bytes(text) + 2000;
   let trimmed = false;
   for (let i = campaign.turns.length - 1; i >= chaptersEnd(campaign); i--) { // older turns are in the chapters
     const t = campaign.turns[i];
-    const pair = [{ role: "user", content: t.player || OPENING }, { role: "assistant", content: t.gm || "(The story continues.)" }];
+    const pair = [
+      { role: "user", content: (i > chaptersEnd(campaign) ? record(campaign.turns[i - 1]) : "") + (t.player || OPENING) },
+      { role: "assistant", content: stripMechanics(t.gm) || "(The story continues.)" },
+    ];
     const size = bytes(pair[0].content) + bytes(pair[1].content);
     if (used + size > HISTORY_BUDGET) { trimmed = true; break; }
     used += size;
     past.unshift(...pair);
   }
+  const last = campaign.turns.at(-1);
+  const notes = [record(last), last?.missedJournal ? `${missedJournalNote(last.missedJournal)}\n\n` : ""].join("");
   const names = freshNamesText(campaign.setup); // a few new names, drawn at random in the world's style
   if (trimmed) rules += "- Part of the story before the newest turns has been trimmed to fit. Rely on THE STORY SO FAR, the journal and the notes in the character sheet for older facts, and stay consistent with what follows.\n";
   return [
     { role: "user", content: rules },
     ...past,
-    { role: "user", content: `<character_sheet>\n${sheetText(campaign.character)}\n</character_sheet>\n\n${names ? `${names}\n\n` : ""}${text}` },
+    { role: "user", content: `${notes}<character_sheet>\n${sheetText(campaign.character)}\n</character_sheet>\n\n${names ? `${names}\n\n` : ""}${text}` },
   ];
 }
 
@@ -512,16 +516,20 @@ async function takeTurn(text, { opening = false, regen = null } = {}) {
     full = res.text;
     const events = interleave(full, marks);
     if (res.truncated) events.push({ kind: "notice", text: "The Game Master was cut off mid-reply." });
+    // A journal change the Game Master wrote out instead of recording: tell the player, and remind it next turn.
+    const missed = events.some((e) => e.kind === "journal") ? [] : claimedJournal(full);
+    if (missed.length) events.push({ kind: "notice", text: "The Game Master described journal changes without recording them. It will be reminded next turn." });
     const turn = {
       n: campaign.turns.length, player, events,
-      gm: full + mechanicsNote(events),
+      gm: stripMechanics(full), // narration only: the record of rolls and changes is rebuilt from events
+      ...(missed.length ? { missedJournal: missed } : {}),
       characterBefore: campaign.character, notesBefore: campaign.secrets.notes.length, at: Date.now(),
     };
     const prev = campaign.turns.at(-1);
     if (regen) {
       // another version of the same turn: same place in the story, saved over it
       turn.n = regen.last.n;
-      turn.alts = [...regen.alts, { events, gm: turn.gm, character, notes: secrets.notes, rerolled: events.some((e) => e.kind === "roll") }].slice(-MAX_VERSIONS);
+      turn.alts = [...regen.alts, { events, gm: turn.gm, missedJournal: turn.missedJournal, character, notes: secrets.notes, rerolled: events.some((e) => e.kind === "roll") }].slice(-MAX_VERSIONS);
       turn.current = turn.alts.length - 1;
     }
     campaign.turns.push(turn);

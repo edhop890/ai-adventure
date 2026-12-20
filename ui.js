@@ -4,6 +4,7 @@ import {
   attackStats, weaponsCarried, skillBonus, slotsMax, spellDc, spellAttack, sneakDice, ensureCharacter, luckLeft,
 } from "./rules.js";
 import { companionsHtml } from "./companions.js";
+import { stripMechanics } from "./mechanics.js";
 
 const OUTCOME = { success: "Success", failure: "Failure", hit: "Hit", miss: "Miss", saved: "Saved", failed: "Failed" };
 
@@ -11,7 +12,7 @@ export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&a
 
 // Light Markdown: escapes everything first, then **bold**, *italic* and paragraphs.
 export function paragraphs(text) {
-  return esc(String(text).trim())
+  return esc(String(text).trim().replace(/<br\s*\/?>/gi, "\n"))
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
     .replace(/(^|[^*])\*(?!\s)(.+?)\*/g, "$1<em>$2</em>")
     .split(/\n{2,}/).map((p) => `<p>${p.replace(/\n/g, "<br>")}</p>`).join("");
@@ -20,7 +21,7 @@ export function paragraphs(text) {
 export function entryHtml(ev) {
   switch (ev.kind) {
     case "player": return `<div class="entry player">${paragraphs(ev.text)}</div>`;
-    case "gm": return `<div class="entry gm">${paragraphs(ev.text)}</div>`;
+    case "gm": return `<div class="entry gm">${paragraphs(stripMechanics(ev.text))}</div>`;
     case "roll": {
       const adv = ev.advantage && ev.advantage !== "none" ? ` with ${esc(ev.advantage)} (dropped ${ev.dropped})` : "";
       const vs = ev.dc !== undefined && ev.dc !== null
