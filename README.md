@@ -170,6 +170,12 @@ a turn with `update_character` `milestone`: major (2 points) or notable (1), wit
 story. It's told that a deed counts the same however it was done, so mercy and cleverness earn as much
 as killing. Every 6 points make a level, up to level 10. The sheet shows progress to the next level.
 
+What a level gives beyond hit points is in `levels.js`. At levels 4 and 8 the player chooses +2 to one
+ability, +1 to two, or a Talent (Tough, Lucky, Keen-Eyed, Linguist, Field Medic, Rider, Well-Connected),
+in a dialog opened from the sheet (`levelup.js`). The Game Master is told the choice once, in the next
+turn's sheet, and narrates how the hero came by it. Fighters and Rangers gain Extra Attack at level 5.
+Class Paths and features at the other levels are planned but not built yet.
+
 ## Companions
 
 Up to two companions can join the hero: anyone who chooses to travel with the hero and share their

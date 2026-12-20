@@ -225,10 +225,27 @@ function enemyAttack(ch, input, ctx) {
   return { result, events };
 }
 
+// The Field Medic talent: once per short rest, heal the hero or a companion 1d6 + level.
+function fieldMedic(ch, target) {
+  if (ch.featuresUsed["Field Medic"]) throw new Error("Field Medic has already been used. It returns after a short or long rest.");
+  const c = target ? findCompanion(ch, target) : null;
+  const self = !target || target.trim().toLowerCase() === ch.name.toLowerCase() || /^(self|me|myself|the hero)$/i.test(target.trim());
+  if (!c && !self) throw new Error(`Field Medic tends the hero or a companion; "${target}" is neither. (Others can be helped in the story, without the talent's healing.)`);
+  ch.featuresUsed["Field Medic"] = true;
+  const r = rollDice(`1d6+${ch.level}`);
+  const change = c ? healCompanion(c, ch, profBonus(ch.level), r.total) : hpChange(ch, r.total);
+  return {
+    result: { healed: r.total, who: c ? c.name : ch.name },
+    events: [{ kind: "roll", reason: `${ch.name} tends ${c ? c.name : "their own wounds"}`, ...r, detail: "healing" }, { kind: "change", changes: [change, "Field Medic used"] }],
+  };
+}
+
 function useAbility(ch, input) {
   const name = str(input.name, "name");
   const target = str(input.target, "target", { optional: true });
-  const feature = findName(ch.features, name);
+  const feature = findName([...ch.features, ...(ch.talents ?? []).filter((t) => t === "Field Medic")], name);
+  if (feature === "Field Medic") return fieldMedic(ch, target);
+  if (feature === "Extra Attack") throw new Error("Extra Attack isn't used on its own: when the hero attacks on their turn, call attack twice.");
   if (feature === "Second Wind") {
     if (ch.featuresUsed["Second Wind"]) throw new Error("Second Wind has already been used. It returns after a short or long rest.");
     ch.featuresUsed["Second Wind"] = true;

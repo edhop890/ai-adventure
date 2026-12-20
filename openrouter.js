@@ -243,6 +243,7 @@ export async function playTurn({ campaign, settings, playerText, signal, ui }) {
       { type: "text", text: playerText },
     ],
   });
+  character.news = []; // the player's level-up choices went to the Game Master once, in the sheet above
   const orMessages = toOpenAI(messages); // this turn's conversation, OpenAI format
   let sendReasoning = true;
 

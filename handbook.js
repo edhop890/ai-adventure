@@ -3,6 +3,7 @@
 import { STATS, STAT_NAMES, SKILLS, WEAPONS, SPELLS, CLASSES, FEATURES, DIFFICULTIES, ENEMY_GUIDE, fmtMod } from "./rules.js";
 import { KINDS, MAX_COMPANIONS } from "./companions.js";
 import { POINTS_PER_LEVEL, MAX_LEVEL, QUEST_POINTS, DEED_POINTS } from "./progress.js";
+import { TALENTS, GROWTH_LEVELS, MAX_SCORE } from "./levels.js";
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const table = (head, rows) => `<div class="table-wrap"><table><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead>
@@ -260,6 +261,12 @@ ${table(["Class", "Items", "Gold"], Object.entries(CLASSES).map(([n, c]) => [`<s
       slots, cantrips and Sneak Attack grow as the tables above show.</li>
   <li>Ask the Game Master for a rest when it makes sense in the story; it decides whether you can rest safely.</li>
 </ul>
+<h3>Growing at levels ${GROWTH_LEVELS.join(" and ")}</h3>
+<p>At levels ${GROWTH_LEVELS.join(" and ")} you choose how your hero grows: <strong>+2 to one ability</strong>, <strong>+1 to two</strong>
+(no score above ${MAX_SCORE}), or a <strong>Talent</strong>. A button on your sheet opens the choice, and you can put it off until later.
+A better Constitution modifier adds hit points for every level you have. The Game Master works your choice into the story.</p>
+${table(["Talent", "What it gives"], Object.entries(TALENTS).map(([n, t]) => [`<strong>${n}</strong>`, esc(t.desc)]))}
+<p><strong>Extra Attack:</strong> Fighters and Rangers attack twice each turn from level 5.</p>
 </section>
 
 <section id="hb-companions">

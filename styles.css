@@ -248,3 +248,18 @@ dialog.wide { width: min(900px, 96vw); }
 .sheet .companion .desc { font-size: .92em; }
 .sheet .companion .hp { margin: .25em 0; }
 .sheet .companion summary { cursor: pointer; font-size: .95em; }
+
+/* Level-up choices (levels.js, levelup.js) */
+.sheet .btn-growth { display: block; width: 100%; margin: .2em 0 .6em; }
+.growth-dialog form { max-height: 92vh; overflow: auto; }
+.growth-dialog fieldset { border: none; padding: 0; margin: .5em 0; display: grid; gap: .4em; }
+.growth-dialog label.choice, .growth-dialog label.talent { display: flex; align-items: baseline; gap: .5em; margin: 0; text-align: left; }
+.growth-dialog label.choice { font-weight: bold; margin-top: .6em; }
+.growth-dialog input[type=radio] { width: auto; flex: none; margin: 0; }
+.growth-dialog select { width: auto; max-width: 100%; margin-left: 1.6em; }
+.growth-dialog .row select { margin-left: 0; }
+.growth-dialog .row { margin-left: 1.6em; flex-wrap: wrap; gap: .4em; }
+.growth-dialog .talents { display: grid; gap: .45em; margin-left: 1.6em; }
+.growth-dialog .talent span { display: block; }
+.growth-dialog .talent small { display: block; color: var(--muted); font-weight: normal; }
+.growth-dialog .error { color: var(--danger, #a33); }

@@ -3,6 +3,8 @@ import { classInfoHtml, esc, paragraphs, entryHtml, sheetHtml, statsHtml, swipeB
 import { MODELS, DEFAULT_MODEL, playTurn, writeOutline, writeText, isReady } from "./gm.js";
 import { journalHtml, chaptersHtml } from "./journal.js";
 import { mapHtml } from "./places.js";
+import { pendingGrowth, applyGrowth } from "./levels.js";
+import { askGrowth } from "./levelup.js";
 import { chapterPrompt, mergePrompt, parseChapter, mergeCount, chaptersEnd } from "./chapters.js";
 import { fetchModels, priceLabel } from "./openrouter.js";
 import { namesOptionsHtml, styleFromOutline } from "./names.js";
@@ -473,7 +475,37 @@ async function takeTurn(text, { hidden = false, regenerating = false } = {}) {
     setBusy(false);
     updateCost();
   }
+  offerGrowth(); // a level reached this turn may bring a choice
 }
+
+// ---------- level-up choices (levels.js) ----------
+// The player's growth choice at levels 4 and 8. It's made between turns, so it's put on the
+// current sheet, on the version of the latest turn that's showing, and on the sheet from before
+// that turn when the level was already reached then (so Undo keeps it).
+const putOff = new Set(); // choices the player chose to make later, this session
+async function offerGrowth(asked = false) {
+  if (!campaign || busy) return;
+  const level = pendingGrowth(campaign.character)[0];
+  const id = `${campaign.id}:${level}`;
+  if (!level || (!asked && putOff.has(id))) return;
+  const choice = await askGrowth(campaign.character, level);
+  if (!choice) { putOff.add(id); return; }
+  if (!campaign || busy || pendingGrowth(campaign.character)[0] !== level) return;
+  const apply = (from) => { const ch = ensureCharacter(structuredClone(from), campaign.setup); applyGrowth(ch, level, choice); return ch; };
+  let ch;
+  try { ch = apply(campaign.character); }
+  catch (e) { appendEntry(entryHtml({ kind: "notice", text: e.message })); return; }
+  campaign.character = ch;
+  const s = swipes();
+  if (s) s.versions[s.current].character = ch;
+  const cp = lastCheckpoint();
+  if (cp?.character && pendingGrowth(ensureCharacter(structuredClone(cp.character), campaign.setup)).includes(level)) cp.character = apply(cp.character);
+  renderSheet(ch);
+  try { await saveCampaign(campaign); }
+  catch { appendEntry(entryHtml({ kind: "notice", text: "Your choice couldn't be saved just now." })); }
+  offerGrowth(asked); // another choice may be waiting (a hero who started high)
+}
+$("#sheet").addEventListener("click", (e) => { if (e.target.closest(".btn-growth")) offerGrowth(true); });
 
 $("#action-form").addEventListener("submit", (e) => {
   e.preventDefault();

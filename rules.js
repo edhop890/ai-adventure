@@ -6,6 +6,7 @@ import { ensureJournal, journalText } from "./journal.js";
 import { ensurePlaces, placesText } from "./places.js";
 import { ensureCompanions, restCompanions, companionsText } from "./companions.js";
 import { POINTS_PER_LEVEL, MAX_LEVEL, progressText } from "./progress.js";
+import { ensureLevels, levelGains, levelsText, hpPerLevelBonus, luckBonus } from "./levels.js";
 
 export const STATS = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];
 export const STAT_NAMES = { STR: "Strength", DEX: "Dexterity", CON: "Constitution", INT: "Intelligence", WIS: "Wisdom", CHA: "Charisma" };
@@ -140,6 +141,7 @@ export const difficultyOf = (setup) => (DIFFICULTIES[setup?.difficulty] ? setup.
 
 export const FEATURES = {
   "Second Wind": { desc: "Once per short rest, regain 1d10 + your level HP." },
+  "Extra Attack": { desc: "When you attack on your turn, you attack twice." },
   "Sneak Attack": { desc: "Once per turn, extra damage with a finesse or ranged weapon when you have advantage or an ally is next to the target." },
 };
 
@@ -231,10 +233,11 @@ export function ensureCharacter(ch, setup) {
   ch.notes ??= [];
   // Luck points follow the adventure's difficulty (setup), which the player can change in Settings;
   // adventures from before luck existed play as Standard.
-  if (setup) ch.luckMax = DIFFICULTIES[difficultyOf(setup)].luck;
-  ch.luckMax ??= DIFFICULTIES.standard.luck;
+  if (setup) ch.luckMax = DIFFICULTIES[difficultyOf(setup)].luck + luckBonus(ch);
+  ch.luckMax ??= DIFFICULTIES.standard.luck + luckBonus(ch);
   ch.luckUsed ??= 0;
   ch.milestones ??= 0;
+  ensureLevels(ch);
   ensureJournal(ch);
   ensurePlaces(ch);
   ensureCompanions(ch);
@@ -301,9 +304,10 @@ export function skillBonus(ch, skill) {
 
 // One level gained: a roll of the hit die + CON modifier (at least 1) on maximum hit points.
 function gainLevel(ch) {
-  const gain = Math.max(1, d(CLASSES[ch.cls].hitDie) + mod(ch.stats.CON));
+  ensureLevels(ch);
+  const gain = Math.max(1, d(CLASSES[ch.cls].hitDie) + mod(ch.stats.CON)) + hpPerLevelBonus(ch);
   ch.level += 1; ch.maxHp += gain; ch.hp += gain;
-  return `Level ${ch.level}! Max HP +${gain}`;
+  return [`Level ${ch.level}! Max HP +${gain}`, ...levelGains(ch)];
 }
 
 /** Adds milestone points (progress.js) and any levels they make. Returns lines for the story log. */
@@ -313,7 +317,7 @@ export function awardMilestone(ch, points, reason) {
   if (ch.level >= MAX_LEVEL) { ch.milestones = 0; return [`Milestone: ${why} (level ${MAX_LEVEL} is the highest)`]; }
   ch.milestones += points;
   const levels = [];
-  while (ch.milestones >= POINTS_PER_LEVEL && ch.level < MAX_LEVEL) { ch.milestones -= POINTS_PER_LEVEL; levels.push(gainLevel(ch)); }
+  while (ch.milestones >= POINTS_PER_LEVEL && ch.level < MAX_LEVEL) { ch.milestones -= POINTS_PER_LEVEL; levels.push(...gainLevel(ch)); }
   if (ch.level >= MAX_LEVEL) ch.milestones = 0;
   return [`Milestone +${points}: ${why} (${progressText(ch)})`, ...levels];
 }
@@ -380,6 +384,7 @@ export function sheetText(ch) {
     features ? `Features: ${features}` : "",
     `Inventory: ${ch.inventory.join(", ") || "nothing"}`,
     ch.notes.length ? `Notes: ${ch.notes.join("; ")}` : "",
+    levelsText(ch),
     companionsText(ch, p),
     journalText(ch),
     placesText(ch),

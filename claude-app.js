@@ -10,6 +10,8 @@ import { classInfoHtml, esc, entryHtml, sheetHtml, statsHtml, swipeBarHtml } fro
 import { journalHtml, chaptersHtml } from "./journal.js";
 import { stripMechanics, claimedJournal, appRecord, missedJournalNote } from "./mechanics.js";
 import { mapHtml } from "./places.js";
+import { pendingGrowth, applyGrowth } from "./levels.js";
+import { askGrowth } from "./levelup.js";
 import { chapterPrompt, mergePrompt, parseChapter, mergeCount, chaptersEnd, memoryOf } from "./chapters.js";
 
 const $ = (sel) => document.querySelector(sel);
@@ -474,6 +476,7 @@ async function takeTurn(text, { opening = false, regen = null } = {}) {
   const character = ensureCharacter(structuredClone(campaign.character), campaign.setup);
   const secrets = structuredClone(campaign.secrets); // record_secret adds to this turn's copy
   const once = {}; // what has happened this turn, for rules that apply once a turn
+  character.news = []; // the player's level-up choices go to the Game Master once, in this turn's sheet
   const marks = [];
   let full = "";
   const player = opening ? null : text;
@@ -570,7 +573,41 @@ async function takeTurn(text, { opening = false, regen = null } = {}) {
     scrollDown();
     follow = true;
   }
+  offerGrowth(); // a level reached this turn may bring a choice
 }
+
+// ---------- level-up choices (levels.js) ----------
+// The player's growth choice at levels 4 and 8. It's made between turns, so it's put on the
+// current sheet, on the version of the latest turn that's showing, and on the sheet from before
+// that turn when the level was already reached then (so Undo keeps it).
+const putOff = new Set(); // choices the player chose to make later, this session
+async function offerGrowth(asked = false) {
+  if (!campaign || busy) return;
+  const level = pendingGrowth(campaign.character)[0];
+  const id = `${campaign.id}:${level}`;
+  if (!level || (!asked && putOff.has(id))) return;
+  const choice = await askGrowth(campaign.character, level);
+  if (!choice) { putOff.add(id); return; }
+  if (!campaign || busy || pendingGrowth(campaign.character)[0] !== level) return;
+  const apply = (from) => { const ch = ensureCharacter(structuredClone(from), campaign.setup); applyGrowth(ch, level, choice); return ch; };
+  let ch;
+  try { ch = apply(campaign.character); }
+  catch (e) { $("#log").insertAdjacentHTML("beforeend", entryHtml({ kind: "notice", text: e.message })); return; }
+  campaign.character = ch;
+  const t = campaign.turns.at(-1);
+  if (t?.alts) t.alts[t.current ?? 0].character = ch;
+  const before = t?.characterBefore && ensureCharacter(structuredClone(t.characterBefore), campaign.setup);
+  if (before && pendingGrowth(before).includes(level)) t.characterBefore = apply(t.characterBefore);
+  renderSheet(ch);
+  try {
+    if (t) await store.addTurn(campaign, t);
+    await store.saveMeta(campaign);
+  } catch {
+    $("#log").insertAdjacentHTML("beforeend", entryHtml({ kind: "notice", text: "Your choice couldn't be saved just now. It will be lost if you leave." }));
+  }
+  offerGrowth(asked); // another choice may be waiting (a hero who started high)
+}
+$("#sheet").addEventListener("click", (e) => { if (e.target.closest(".btn-growth")) offerGrowth(true); });
 
 $("#action-form").addEventListener("submit", (e) => {
   e.preventDefault();

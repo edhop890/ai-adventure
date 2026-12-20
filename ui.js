@@ -6,6 +6,7 @@ import {
 import { companionsHtml } from "./companions.js";
 import { stripMechanics } from "./mechanics.js";
 import { POINTS_PER_LEVEL, MAX_LEVEL } from "./progress.js";
+import { TALENTS, pendingGrowth } from "./levels.js";
 
 const OUTCOME = { success: "Success", failure: "Failure", hit: "Hit", miss: "Miss", saved: "Saved", failed: "Failed" };
 
@@ -61,6 +62,7 @@ export function sheetHtml(ch) {
     <div class="milestones" title="Milestone points: quests completed and great deeds. ${POINTS_PER_LEVEL} make a level.">${ch.level >= MAX_LEVEL
       ? `<small>Highest level (${MAX_LEVEL})</small>`
       : `<span class="bar"><span style="width:${Math.round(100 * (ch.milestones ?? 0) / POINTS_PER_LEVEL)}%"></span></span> <small>${ch.milestones ?? 0}/${POINTS_PER_LEVEL} to level ${ch.level + 1}</small>`}</div>
+    ${pendingGrowth(ch).length ? `<button type="button" class="btn-growth primary" data-level="${pendingGrowth(ch)[0]}">⬆ Level ${pendingGrowth(ch)[0]}: choose how you grow</button>` : ""}
     <div>HP <strong>${ch.hp}</strong> / ${ch.maxHp} · AC <strong>${ch.ac}</strong>${ch.ward ? ` <small>(+${ch.ward} ward)</small>` : ""} · Gold <strong>${ch.gold}</strong></div>
     <div class="hp"><div style="width:${pct}%"></div></div>
     <div class="luck" data-luck="${luckLeft(ch)}" title="Luck points: spend one (🍀 by the Send button) to tilt a roll your way. They come back after a long rest.">${Array.from({ length: ch.luckMax }, (_, i) => `<span class="${i < luckLeft(ch) ? "full" : ""}">🍀</span>`).join("")}
@@ -76,6 +78,7 @@ export function sheetHtml(ch) {
         <small>${slots - ch.slotsUsed}/${slots} slots</small></div>
       <ul class="plain spells">${spells}</ul>` : ""}
     ${features ? `<h4>Features</h4><ul class="plain spells">${features}</ul>` : ""}
+    ${ch.talents?.length ? `<h4>Talents</h4><ul class="plain spells">${ch.talents.map((t) => `<li>${esc(t)}${t === "Field Medic" && ch.featuresUsed?.[t] ? " <small>(used)</small>" : ""}<div class="desc">${esc(TALENTS[t]?.desc ?? "")}</div></li>`).join("")}</ul>` : ""}
     <details><summary>Skills</summary><ul class="plain skills">${skills}</ul></details>
     <h4>Inventory</h4>
     <ul>${ch.inventory.map((i) => `<li>${esc(i)}</li>`).join("") || "<li>Nothing</li>"}</ul>

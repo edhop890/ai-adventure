@@ -62,6 +62,7 @@ async function playTurnAnthropic({ campaign, settings, playerText, signal, ui })
       { type: "text", text: playerText },
     ],
   });
+  character.news = []; // the player's level-up choices went to the Game Master once, in the sheet above
 
   for (let step = 0; step < 10; step++) {
     ui.thinking(true);
