@@ -473,6 +473,7 @@ async function takeTurn(text, { opening = false, regen = null } = {}) {
   $("#log").append(box);
   const character = ensureCharacter(structuredClone(campaign.character), campaign.setup);
   const secrets = structuredClone(campaign.secrets); // record_secret adds to this turn's copy
+  const once = {}; // what has happened this turn, for rules that apply once a turn
   const marks = [];
   let full = "";
   const player = opening ? null : text;
@@ -492,7 +493,7 @@ async function takeTurn(text, { opening = false, regen = null } = {}) {
   const tools = TOOLS.slice(0, maxTools).map((t) => ({
     name: t.name, description: t.description, inputSchema: t.input_schema,
     execute(input) {
-      const { result, events } = executeTool(t.name, input, character, { secrets, difficulty: difficultyOf(campaign.setup) }); // throws: Claude sees the error and corrects itself
+      const { result, events } = executeTool(t.name, input, character, { secrets, difficulty: difficultyOf(campaign.setup), turn: once }); // throws: Claude sees the error and corrects itself
       for (const ev of events) marks.push({ at: full.length, ev });
       renderSheet(character);
       draw();

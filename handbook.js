@@ -2,6 +2,7 @@
 // (rules.js), so the handbook can't drift out of step with the code.
 import { STATS, STAT_NAMES, SKILLS, WEAPONS, SPELLS, CLASSES, FEATURES, DIFFICULTIES, ENEMY_GUIDE, fmtMod } from "./rules.js";
 import { KINDS, MAX_COMPANIONS } from "./companions.js";
+import { POINTS_PER_LEVEL, MAX_LEVEL, QUEST_POINTS, DEED_POINTS } from "./progress.js";
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const table = (head, rows) => `<div class="table-wrap"><table><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead>
@@ -246,8 +247,16 @@ ${table(["Class", "Items", "Gold"], Object.entries(CLASSES).map(([n, c]) => [`<s
   <li><strong>Short rest</strong> (about an hour): regain one roll of your hit die + Constitution modifier (at least 1),
       and Second Wind comes back.</li>
   <li><strong>Long rest</strong> (a night's sleep, at most once a day): all hit points, spell slots, features and luck points come back.</li>
-  <li><strong>Levelling up:</strong> the Game Master awards levels after major milestones in the story. Each level adds
-      one roll of your hit die + Constitution modifier (at least 1) to your maximum hit points. Proficiency bonus, spell
+  <li><strong>Levelling up</strong> comes from <strong>milestone points</strong>, which the app counts (the bar under your name):
+      <ul>
+        <li>Completing a quest: <strong>${QUEST_POINTS.done}</strong> points, automatically. A failed quest: <strong>${QUEST_POINTS.failed}</strong>. Each quest counts once.</li>
+        <li>A major deed (a boss beaten or outwitted, a central mystery solved, a feud settled): <strong>${DEED_POINTS.major}</strong>.
+            A notable one (a hard fight survived, a dangerous place crossed, an important ally won): <strong>${DEED_POINTS.notable}</strong>.
+            The Game Master decides these, at most one a turn, and a deed counts the same however you did it: sparing, persuading
+            or outwitting a foe is worth as much as killing them.</li>
+        <li>Every <strong>${POINTS_PER_LEVEL}</strong> points make a level, up to level ${MAX_LEVEL}. Asking for a level doesn't earn one.</li>
+      </ul>
+      Each level adds one roll of your hit die + Constitution modifier (at least 1) to your maximum hit points. Proficiency bonus, spell
       slots, cantrips and Sneak Attack grow as the tables above show.</li>
   <li>Ask the Game Master for a rest when it makes sense in the story; it decides whether you can rest safely.</li>
 </ul>

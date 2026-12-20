@@ -92,6 +92,9 @@ h1, h2 { font-weight: normal; margin: .2em 0 .6em; }
 .sheet h3 { margin: 0 0 .2em; font-weight: normal; font-size: 1.25em; }
 .sheet .sub { color: var(--muted); margin-bottom: .6em; }
 .sheet .hp { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; margin: .2em 0 .7em; }
+.sheet .milestones { display: flex; align-items: center; gap: .5em; margin: .1em 0 .4em; color: var(--muted); }
+.sheet .milestones .bar { flex: 0 0 6em; height: 5px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.sheet .milestones .bar span { display: block; height: 100%; background: var(--accent, #b08a3c); }
 .sheet .hp > div { height: 100%; background: var(--accent); }
 .sheet .stats-grid { grid-template-columns: repeat(3, 1fr); }
 .sheet ul { padding-left: 1.1em; margin: .3em 0 .7em; }

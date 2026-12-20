@@ -5,6 +5,7 @@
 import { ensureJournal, journalText } from "./journal.js";
 import { ensurePlaces, placesText } from "./places.js";
 import { ensureCompanions, restCompanions, companionsText } from "./companions.js";
+import { POINTS_PER_LEVEL, MAX_LEVEL, progressText } from "./progress.js";
 
 export const STATS = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];
 export const STAT_NAMES = { STR: "Strength", DEX: "Dexterity", CON: "Constitution", INT: "Intelligence", WIS: "Wisdom", CHA: "Charisma" };
@@ -233,6 +234,7 @@ export function ensureCharacter(ch, setup) {
   if (setup) ch.luckMax = DIFFICULTIES[difficultyOf(setup)].luck;
   ch.luckMax ??= DIFFICULTIES.standard.luck;
   ch.luckUsed ??= 0;
+  ch.milestones ??= 0;
   ensureJournal(ch);
   ensurePlaces(ch);
   ensureCompanions(ch);
@@ -297,6 +299,25 @@ export function skillBonus(ch, skill) {
   return mod(ch.stats[SKILLS[skill]]) + (ch.skills.includes(skill) ? profBonus(ch.level) : 0);
 }
 
+// One level gained: a roll of the hit die + CON modifier (at least 1) on maximum hit points.
+function gainLevel(ch) {
+  const gain = Math.max(1, d(CLASSES[ch.cls].hitDie) + mod(ch.stats.CON));
+  ch.level += 1; ch.maxHp += gain; ch.hp += gain;
+  return `Level ${ch.level}! Max HP +${gain}`;
+}
+
+/** Adds milestone points (progress.js) and any levels they make. Returns lines for the story log. */
+export function awardMilestone(ch, points, reason) {
+  ch.milestones ??= 0;
+  const why = String(reason ?? "").trim().replace(/\s+/g, " ").slice(0, 120);
+  if (ch.level >= MAX_LEVEL) { ch.milestones = 0; return [`Milestone: ${why} (level ${MAX_LEVEL} is the highest)`]; }
+  ch.milestones += points;
+  const levels = [];
+  while (ch.milestones >= POINTS_PER_LEVEL && ch.level < MAX_LEVEL) { ch.milestones -= POINTS_PER_LEVEL; levels.push(gainLevel(ch)); }
+  if (ch.level >= MAX_LEVEL) ch.milestones = 0;
+  return [`Milestone +${points}: ${why} (${progressText(ch)})`, ...levels];
+}
+
 // Applies an update_character tool call to the sheet; returns a list of plain-text changes.
 export function applyUpdate(ch, u) {
   const changes = [];
@@ -319,13 +340,6 @@ export function applyUpdate(ch, u) {
     changes.push(`Gained: ${item}`);
   }
   if (u.note) { ch.notes.push(String(u.note).slice(0, 200)); changes.push(`Noted: ${u.note}`); }
-  if (Number.isInteger(u.level_up) && u.level_up > 0) {
-    for (let i = 0; i < Math.min(u.level_up, 5); i++) {
-      const gain = Math.max(1, d(CLASSES[ch.cls].hitDie) + mod(ch.stats.CON));
-      ch.level += 1; ch.maxHp += gain; ch.hp += gain;
-      changes.push(`Level ${ch.level}! Max HP +${gain}`);
-    }
-  }
   if (u.end_encounter && ch.ward) {
     ch.ward = 0;
     changes.push("The encounter is over: Warding Shield fades");
@@ -357,7 +371,7 @@ export function sheetText(ch) {
   const spells = ch.spells.map((s) => `${s}${SPELLS[s].cantrip ? " (cantrip)" : ""}`).join(", ");
   const features = ch.features.map((f) => f === "Sneak Attack" ? `Sneak Attack (${sneakDice(ch)})` : `${f}${ch.featuresUsed[f] ? " (used)" : ""}`).join(", ");
   return [
-    `${ch.name}, level ${ch.level} ${ch.cls}${ch.concept ? ` (${ch.concept})` : ""}`,
+    `${ch.name}, level ${ch.level} ${ch.cls}${ch.concept ? ` (${ch.concept})` : ""}; ${progressText(ch)}`,
     `HP ${ch.hp}/${ch.maxHp}, AC ${ch.ac}${ch.ward ? ` (+${ch.ward} Warding Shield until this encounter ends)` : ""}, gold ${ch.gold}, proficiency bonus ${fmtMod(p)}, luck points ${luckLeft(ch)}/${ch.luckMax ?? 0}`,
     `Abilities: ${stats}`,
     `Trained skills: ${ch.skills.map((s) => `${s} ${fmtMod(skillBonus(ch, s))}`).join(", ")}. Trained saving throws: ${ch.saves.join(", ")}`,

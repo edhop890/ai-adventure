@@ -4,10 +4,11 @@
 // Error whose message is sent back to the AI so it can correct itself.
 import {
   STATS, STAT_NAMES, SKILLS, SPELLS, CLASSES, mod, fmtMod, profBonus, rollDice, parseDice,
-  attackStats, sneakDice, castMod, spellDc, spellAttack, spellDice, slotsMax, applyUpdate,
+  attackStats, sneakDice, castMod, spellDc, spellAttack, spellDice, slotsMax, applyUpdate, awardMilestone,
   sheetText, ensureCharacter, luckLeft,
 } from "./rules.js";
 import { applyJournal } from "./journal.js";
+import { DEED_POINTS } from "./progress.js";
 import { findCompanion, companionStats, addCompanion, woundCompanion, healCompanion, KINDS } from "./companions.js";
 
 const ADV = ["none", "advantage", "disadvantage"];
@@ -318,22 +319,24 @@ function rollTool(ch, input) {
   return { result: { total: r.total, dice: r.dice, dc, outcome }, events: [{ kind: "roll", reason, ...r, dc, outcome, advantage: input.advantage }] };
 }
 
-function updateCharacter(ch, input) {
+function updateCharacter(ch, input, ctx) {
   const u = {
     hp_change: int(input.hp_change, "hp_change", { optional: true, min: -500, max: 500 }),
     gold_change: int(input.gold_change, "gold_change", { optional: true, min: -100000, max: 100000 }),
-    level_up: int(input.level_up, "level_up", { optional: true, min: 0, max: 5 }),
     note: str(input.note, "note", { optional: true, max: 300 }),
     add_items: input.add_items === undefined ? undefined : [].concat(input.add_items).map(String),
     remove_items: input.remove_items === undefined ? undefined : [].concat(input.remove_items).map(String),
     end_encounter: input.end_encounter === true,
     rest: input.rest === undefined ? undefined : ["short", "long"].includes(input.rest) ? input.rest : (() => { throw new Error("rest must be short or long."); })(),
   };
+  if (input.level_up !== undefined) throw new Error("Levels come from milestone points now: use milestone for a deed worth rewarding, and complete quests in update_journal. Nothing was changed; send the rest again without level_up.");
+  const deed = input.milestone === undefined ? null : milestone(input.milestone, ctx); // checked before anything changes
   const pre = [];
   const extra = {};
   if (input.add_companion !== undefined) pre.push(addCompanion(ch, input.add_companion));
   if (input.companion !== undefined) companionUpdate(ch, input.companion, pre, extra);
   const changes = [...pre, ...applyUpdate(ch, u)];
+  if (deed) { changes.push(...awardMilestone(ch, deed.points, deed.reason)); if (ctx?.turn) ctx.turn.deed = true; }
   const result = `Updated.${extra.talent ? ` ${extra.talent}` : ""} Sheet now:\n${sheetText(ch)}`;
   return { result, events: changes.length ? [{ kind: "change", changes }] : [] };
 }
@@ -388,8 +391,22 @@ function recordSecret(ch, input, ctx) {
 }
 
 function updateJournal(ch, input) {
-  const changes = applyJournal(ch, input);
-  return { result: { recorded: changes }, events: [{ kind: "journal", changes }] };
+  const awards = [];
+  const changes = applyJournal(ch, input, awards);
+  const earned = awards.flatMap((a) => awardMilestone(ch, a.points, a.reason));
+  return {
+    result: { recorded: changes, ...(earned.length ? { milestones: earned } : {}) },
+    events: [{ kind: "journal", changes }, ...(earned.length ? [{ kind: "change", changes: earned }] : [])],
+  };
+}
+
+// A deed the Game Master rewards with milestone points (progress.js): {points, reason}.
+function milestone(m, ctx) {
+  if (!m || typeof m !== "object") throw new Error("milestone must be an object with size and reason.");
+  if (ctx?.turn?.deed) throw new Error("Only one milestone a turn: one was already awarded. Nothing was changed; send the rest again without milestone.");
+  const points = DEED_POINTS[m.size];
+  if (!points) throw new Error(`milestone size is one of: ${Object.keys(DEED_POINTS).join(", ")}.`);
+  return { points, reason: str(m.reason, "milestone reason", { max: 120 }) };
 }
 
 const HANDLERS = { update_journal: updateJournal, check, attack, enemy_attack: enemyAttack, use_ability: useAbility, roll_dice: rollTool, update_character: updateCharacter, record_secret: recordSecret };

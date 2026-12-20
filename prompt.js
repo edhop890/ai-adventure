@@ -154,7 +154,7 @@ export const TOOLS = [
     name: "update_character",
     description:
       "Change the player character's sheet for anything the other tools don't: damage from traps or falls, healing from potions, gold, items gained or lost, " +
-      "levelling up after major milestones, notes about the character, and rests (short: an hour; long: a night's sleep, at most once a day). " +
+      "a milestone for a deed worth rewarding, notes about the character, and rests (short: an hour; long: a night's sleep, at most once a day). " +
       "Rests restore hit points, spell slots and features. When a fight or other encounter ends and the sheet shows a Warding Shield, set end_encounter.",
     input_schema: {
       type: "object",
@@ -164,7 +164,10 @@ export const TOOLS = [
         add_items: { type: "array", items: { type: "string" } },
         remove_items: { type: "array", items: { type: "string" }, description: "Exact item names from the sheet." },
         note: { type: "string", description: "A short note to keep on the sheet about the character themselves, e.g. 'Scar across the left hand'. Quests, clues, people and promises go in update_journal." },
-        level_up: { type: "integer", description: "Number of levels gained (normally 1)." },
+        milestone: { type: "object", description: "A deed worth rewarding, however it was done (by force, words, cunning or mercy). The app counts the points and awards levels.", properties: {
+          size: { type: "string", enum: ["major", "notable"], description: "major: a boss beaten or outwitted, a central mystery solved, a feud or war settled. notable: a hard fight survived, a dangerous place crossed, an important ally won." },
+          reason: { type: "string", description: "The deed, in a few words, e.g. \"talked the bandit chief into surrender\"." },
+        }, required: ["size", "reason"], additionalProperties: false },
         rest: { type: "string", enum: ["short", "long"] },
         add_companion: { type: "object", description: "Someone joins the hero as a companion (at most two). Their numbers come from kind and the hero's level.", properties: {
           name: { type: "string" },
@@ -258,6 +261,7 @@ SOLO HERO
 - In a fight, you run the companions, not the player: after the hero acts, each companion who's up does one sensible thing (attack with attack by their name, use their talent with update_character companion use_talent, guard, help someone), described in a sentence or two so the hero stays at the centre. The player may ask them for something; they usually agree if it's reasonable. Enemies may attack companions too (enemy_attack with target). For each companion with the hero, enemies can be a little stronger: add a minion, or about a third more hit points to one enemy.
 - Never badly outnumber the hero: at most one tough enemy, or one average enemy with a couple of minions, or a handful of minions. A boss fight is the climax, and the boss fights alone or with minions only.
 - Enemies want to live. Most flee, surrender or bargain when hurt or when their leader falls. Many dangers can be talked down, sneaked past, tricked or avoided: leave those doors open, and let the player choose to fight.
+- Levels come from milestone points, which the app counts; you never award a level directly, and the player's asking is no reason. Completing a quest (marked done in update_journal) earns points by itself, and a failed quest a little. Beyond that, reward a real deed with update_character milestone: major (a boss beaten or outwitted, a central mystery solved, a feud settled) or notable (a hard fight survived, a dangerous place crossed, an important ally won). At most one per turn, and most turns have none. A deed counts the same however it was done: a foe talked into surrender, spared or outwitted is worth as much as one killed.
 - Luck points: the hero has a few (shown on their sheet). The player may spend one, before a roll, on their own attack, check, save or spell attack, or on an enemy's attack against them: set luck true on that tool call only when the player has said so. The app tilts the roll one step and counts the point. Luck points return after a long rest. Don't spend them on the player's behalf.
 ${defeat}`;
 }

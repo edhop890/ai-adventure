@@ -161,6 +161,15 @@ costs you something real.
 The enemy numbers for each difficulty are in `rules.js` (`ENEMY_GUIDE`) and in the
 Player's Handbook.
 
+## Levels and milestone points
+
+Levels come from milestone points, which the app counts (`progress.js`), so levelling doesn't depend
+on the Game Master remembering or being generous. Completing a quest in the journal gives 3 points
+automatically, and a failed quest 1 (each quest pays once). The Game Master can also reward one deed
+a turn with `update_character` `milestone`: major (2 points) or notable (1), with a reason shown in the
+story. It's told that a deed counts the same however it was done, so mercy and cleverness earn as much
+as killing. Every 6 points make a level, up to level 10. The sheet shows progress to the next level.
+
 ## Companions
 
 Up to two companions can join the hero: anyone who chooses to travel with the hero and share their

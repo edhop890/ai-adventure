@@ -228,6 +228,7 @@ export async function playTurn({ campaign, settings, playerText, signal, ui }) {
   const info = await modelInfo(settings.orModel);
   const character = ensureCharacter(structuredClone(campaign.character), campaign.setup);
   const secrets = structuredClone(campaign.secrets ?? { outline: "", notes: [] });
+  const once = {}; // what has happened this turn, for rules that apply once a turn
   const start = chaptersEnd(campaign); // older turns are sent as chapters instead (chapters.js)
   const messages = campaign.messages.slice(start); // saved story, Anthropic format
   const events = [];
@@ -302,7 +303,7 @@ export async function playTurn({ campaign, settings, playerText, signal, ui }) {
       let content, isError = false;
       try {
         if (c.bad) throw new Error("The tool's arguments weren't valid JSON. Call it again with a JSON object.");
-        const { result, events: evs } = executeTool(c.name, c.input, character, { secrets, difficulty: difficultyOf(campaign.setup) });
+        const { result, events: evs } = executeTool(c.name, c.input, character, { secrets, difficulty: difficultyOf(campaign.setup), turn: once });
         for (const ev of evs) { events.push(ev); ui.event(ev); }
         ui.sheet(character);
         content = typeof result === "string" ? result : JSON.stringify(result);

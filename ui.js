@@ -5,6 +5,7 @@ import {
 } from "./rules.js";
 import { companionsHtml } from "./companions.js";
 import { stripMechanics } from "./mechanics.js";
+import { POINTS_PER_LEVEL, MAX_LEVEL } from "./progress.js";
 
 const OUTCOME = { success: "Success", failure: "Failure", hit: "Hit", miss: "Miss", saved: "Saved", failed: "Failed" };
 
@@ -57,6 +58,9 @@ export function sheetHtml(ch) {
   return `
     <h3>${esc(ch.name)}</h3>
     <div class="sub">Level ${ch.level} ${esc(ch.cls)}${ch.concept ? ` · ${esc(ch.concept)}` : ""}</div>
+    <div class="milestones" title="Milestone points: quests completed and great deeds. ${POINTS_PER_LEVEL} make a level.">${ch.level >= MAX_LEVEL
+      ? `<small>Highest level (${MAX_LEVEL})</small>`
+      : `<span class="bar"><span style="width:${Math.round(100 * (ch.milestones ?? 0) / POINTS_PER_LEVEL)}%"></span></span> <small>${ch.milestones ?? 0}/${POINTS_PER_LEVEL} to level ${ch.level + 1}</small>`}</div>
     <div>HP <strong>${ch.hp}</strong> / ${ch.maxHp} · AC <strong>${ch.ac}</strong>${ch.ward ? ` <small>(+${ch.ward} ward)</small>` : ""} · Gold <strong>${ch.gold}</strong></div>
     <div class="hp"><div style="width:${pct}%"></div></div>
     <div class="luck" data-luck="${luckLeft(ch)}" title="Luck points: spend one (🍀 by the Send button) to tilt a roll your way. They come back after a long rest.">${Array.from({ length: ch.luckMax }, (_, i) => `<span class="${i < luckLeft(ch) ? "full" : ""}">🍀</span>`).join("")}

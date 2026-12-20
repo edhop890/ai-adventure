@@ -4,6 +4,7 @@
 // It holds only what the hero knows: the Game Master's secrets stay in the secret outline.
 
 import { applyPlaces } from "./places.js";
+import { QUEST_POINTS, questPoints } from "./progress.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const clip = (s, n) => String(s ?? "").trim().replace(/\s+/g, " ").slice(0, n);
@@ -19,6 +20,8 @@ export function ensureJournal(ch) {
   ch.journal ??= {};
   for (const k of Object.keys(MAX)) ch.journal[k] ??= [];
   ch.journal.oldClues ??= [];
+  // Quests finished before milestone points existed count as paid, so they give nothing now.
+  for (const q of ch.journal.quests) if (q.points === undefined && q.status !== "active") q.points = QUEST_POINTS[q.status] ?? 0;
   return ch.journal;
 }
 
@@ -30,8 +33,9 @@ function cap(list, max, finished) {
   }
 }
 
-/** The update_journal tool. Returns the changes, as short lines for the story log. */
-export function applyJournal(ch, input) {
+/** The update_journal tool. Returns the changes, as short lines for the story log.
+ *  Milestone points earned by finishing quests are pushed onto awards, as {points, reason}. */
+export function applyJournal(ch, input, awards = []) {
   const j = ensureJournal(ch);
   // Check what can be checked before anything changes, so a bad call changes nothing.
   for (const c of Array.isArray(input.clues) ? input.clues : []) {
@@ -58,6 +62,10 @@ export function applyJournal(ch, input) {
       j.quests.push({ title, status: q.status ?? "active", note: clip(q.note, LIMIT.questNote) });
       changes.push(`New quest: ${title}`);
     }
+  }
+  for (const q of j.quests) {
+    const points = questPoints(q);
+    if (points) awards.push({ points, reason: `${q.status === "done" ? "completed" : "failed"} ${q.title}` });
   }
   cap(j.quests, MAX.quests, (x) => x.status !== "active");
 

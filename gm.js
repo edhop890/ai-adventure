@@ -47,6 +47,7 @@ async function playTurnAnthropic({ campaign, settings, playerText, signal, ui })
   const model = settings.model in MODELS ? settings.model : DEFAULT_MODEL;
   const character = ensureCharacter(structuredClone(campaign.character), campaign.setup);
   const secrets = structuredClone(campaign.secrets ?? { outline: "", notes: [] }); // record_secret adds to this copy
+  const once = {}; // what has happened this turn, for rules that apply once a turn
   const start = chaptersEnd(campaign); // older turns are sent as chapters instead (chapters.js)
   const messages = campaign.messages.slice(start); // saved story, Anthropic format
   const events = []; // what to show in the story log: {kind, ...}
@@ -109,7 +110,7 @@ async function playTurnAnthropic({ campaign, settings, playerText, signal, ui })
     const results = [];
     for (const tool of toolUses) {
       try {
-        const { result, events: evs } = executeTool(tool.name, tool.input, character, { secrets, difficulty: difficultyOf(campaign.setup) });
+        const { result, events: evs } = executeTool(tool.name, tool.input, character, { secrets, difficulty: difficultyOf(campaign.setup), turn: once });
         for (const ev of evs) { events.push(ev); ui.event(ev); }
         ui.sheet(character);
         results.push({ type: "tool_result", tool_use_id: tool.id, content: typeof result === "string" ? result : JSON.stringify(result) });
