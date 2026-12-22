@@ -332,6 +332,8 @@ There are no dice or rules: it's pure conversation and story.</p>
       name, appearance, personality, scenario, and optionally a first message, example dialogue and instructions for the AI.
       Write {{user}} for your name and {{char}} for theirs. Editing a character that came with the game keeps your version;
       you can restore the original.</li>
+  <li><strong>View</strong> shows a character's whole profile, from which you can choose, edit or delete them. Deleting one you wrote is for good;
+      deleting one that came with the game only takes it off your list, and you can bring it back. Conversations already begun keep their character.</li>
   <li><strong>You:</strong> a persona with a name, appearance and background. Saved personas can be chosen again for later chats.</li>
   <li>A chat keeps its own copy of the character, so editing a character later doesn't change a conversation already begun.</li>
   <li>The journal, your own notes, chapters of the story so far, Undo and Regenerate all work as in an adventure.</li>

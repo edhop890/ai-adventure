@@ -279,3 +279,7 @@ label.inline input { width: auto; flex: none; margin: 0; }
 .sheet .persona-head { margin-top: 1.2em; }
 #card-fields textarea { width: 100%; }
 #new-error { color: var(--danger, #a33); }
+.profile-panel { max-height: 90vh; overflow: auto; }
+.profile-panel h4 { margin: 1em 0 .2em; color: var(--muted); font-weight: normal; text-transform: uppercase; letter-spacing: .04em; font-size: .85em; }
+.profile-panel .row { position: sticky; bottom: -1em; background: var(--panel); padding: .6em 0 1em; margin-bottom: -1em; flex-wrap: wrap; gap: .4em; border-top: 1px solid var(--line); }
+#card-hidden button { margin-left: .4em; }

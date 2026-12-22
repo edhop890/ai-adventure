@@ -46,6 +46,7 @@
           <legend>The character</legend>
           <p class="hint">The AI plays this character, and narrates the scene around you.</p>
           <div id="card-list" class="card-list"></div>
+          <p class="hint" id="card-hidden" hidden></p>
           <div class="row"><button type="button" id="btn-new-card">＋ New character</button></div>
         </fieldset>
         <fieldset>
@@ -257,6 +258,20 @@
         <button value="save" class="primary">Save</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="profile-dialog" class="wide" aria-label="Character profile">
+    <div class="panel profile-panel">
+      <div id="profile-body"></div>
+      <div class="row">
+        <button type="button" id="btn-profile-delete" class="danger">Delete</button>
+        <button type="button" id="btn-profile-restore" hidden>Restore the original</button>
+        <span class="spacer"></span>
+        <button type="button" id="btn-profile-close">Close</button>
+        <button type="button" id="btn-profile-edit">Edit</button>
+        <button type="button" id="btn-profile-use" class="primary">Choose</button>
+      </div>
+    </div>
   </dialog>
 
   <dialog id="confirm">
