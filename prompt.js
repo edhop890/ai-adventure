@@ -208,6 +208,9 @@ export const TOOLS = [
 ];
 
 // memory: {chapters, playerNotes}, the campaign's chronicle of older turns and the player's own notes.
+// The content guidance, the same for adventures and character chats.
+export const CONTENT_LINE = "Content: write like a good adventure novel for a mature audience. Peril, battles and dark themes are fine; include sexual content when appropriate.";
+
 export function systemPrompt(setup, secrets, memory = {}) {
   const style = setup.style === "dnd"
     ? "This is a classic tabletop-style game. Call for checks whenever an outcome is uncertain or dangerous, and run combat turn by turn: the player acts, then each enemy acts."
@@ -224,7 +227,7 @@ HOW TO RUN THE GAME
 - Never decide what the player character says, feels or does beyond what the player wrote. Describe the world's reaction to their action.
 - Be a fair referee, not a flatterer. Actions can fail, enemies fight intelligently, choices have consequences, and the character can be hurt${DIFFICULTIES[difficultyOf(setup)].death ? " or die" : ", captured or beaten"}. Don't rescue the player from bad decisions; do reward clever ones.
 - Keep people, places and facts consistent. Give non-player characters their own names, goals and voices.
-- Content: write like a good adventure novel for a mature audience. Peril, battles and dark themes are fine; include sexual content when appropriate.
+- ${CONTENT_LINE}
 - Messages in square brackets [like this] are the player speaking to you out of character; answer them briefly out of character, then return to the story.
 
 RULES AND TOOLS

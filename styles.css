@@ -263,3 +263,19 @@ dialog.wide { width: min(900px, 96vw); }
 .growth-dialog .talent span { display: block; }
 .growth-dialog .talent small { display: block; color: var(--muted); font-weight: normal; }
 .growth-dialog .error { color: var(--danger, #a33); }
+
+/* Character chat (chat.js) */
+body.chat-mode .adventure-only { display: none !important; }
+body:not(.chat-mode) .chat-only { display: none !important; }
+.mode-choice label.inline, label.inline { display: flex; align-items: baseline; gap: .5em; color: var(--ink); }
+label.inline input { width: auto; flex: none; margin: 0; }
+.card-list { display: grid; gap: .5em; margin: .5em 0; }
+.card-option { display: flex; gap: .6em; align-items: flex-start; border: 1px solid var(--line); border-radius: 8px; padding: .5em .7em; margin: 0; color: var(--ink); cursor: pointer; }
+.card-option:has(input:checked) { border-color: var(--accent); background: rgba(0,0,0,.03); }
+.card-option input { width: auto; flex: none; margin-top: .3em; }
+.card-option .grow { flex: 1; }
+.card-option small { display: block; color: var(--muted); }
+.card-option button { flex: none; }
+.sheet .persona-head { margin-top: 1.2em; }
+#card-fields textarea { width: 100%; }
+#new-error { color: var(--danger, #a33); }

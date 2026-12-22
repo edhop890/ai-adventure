@@ -205,6 +205,16 @@ in full, so older events are condensed rather than forgotten, and long campaigns
 more expensive with every turn. The full story stays in your save. The chapters can be read in the
 journal under "The story so far".
 
+## Conversations with a character
+
+On the Claude page, a new game can be **a conversation with a character** instead of an adventure
+(`chat.js`, `chat-ui.js`). The AI plays one character from a card (name, appearance, personality,
+scenario, and optional first message, example dialogue and instructions), narrates the scene and plays
+minor characters; the player is a persona (name, appearance, background). There are no dice: the AI has
+only the journal (without places) and its secret notebook. Two original characters come with the app;
+the player's own characters and saved personas are kept in a `_library` record beside their adventures.
+Each chat keeps its own copy of the card. The content guidance is the same line as for adventures.
+
 ## The map of places
 
 The **Map** tab draws the places the hero has visited or heard of, coloured by region, joined by the

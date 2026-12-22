@@ -12,10 +12,17 @@ import { stripMechanics, claimedJournal, appRecord, missedJournalNote } from "./
 import { mapHtml } from "./places.js";
 import { pendingGrowth, applyGrowth } from "./levels.js";
 import { askGrowth } from "./levelup.js";
+import { isChat, CHAT_TOOLS, CHAT_OPENING, chatTool, chatSystemPrompt, personaText, chatSheetHtml, makePersona, ensurePersona, firstMessage } from "./chat.js";
+import { setupChatForm } from "./chat-ui.js";
 import { chapterPrompt, mergePrompt, parseChapter, mergeCount, chaptersEnd, memoryOf } from "./chapters.js";
 
 const $ = (sel) => document.querySelector(sel);
 const OPENING = "Begin the adventure: introduce my character's situation and set the opening scene.";
+// Adventure or character chat (chat.js): what differs between them.
+const chatting = () => isChat(campaign?.setup);
+const openingText = () => (chatting() ? CHAT_OPENING : OPENING);
+const narrator = () => (chatting() ? campaign.setup.ai.name : "The Game Master");
+const ensureSide = (ch) => (chatting() ? ensurePersona(ch) : ensureCharacter(ch, campaign.setup));
 const HISTORY_BUDGET = 200_000; // bytes of past story sent each turn (the limit is 256 KiB)
 const OUTLINE_STORY_BUDGET = 150_000; // bytes of story sent when preparing an outline mid-adventure
 
@@ -35,11 +42,19 @@ function dbStore(db, uid) {
   const turns = (cid) => db.doc(`${root}/${cid}`).collection("turns");
   const turnId = (n) => `t${String(n).padStart(6, "0")}`;
   const meta = ({ turns: _t, ...m }) => m;
+  let libReady = false;
   return {
     persistent: true,
     // The database hands back read-only objects; copy them so the game can update them
     // (older saves need new fields such as skills and spells added when they're opened).
-    async list() { return (await db.collection(root).get()).docs.map((d) => ({ id: d.id, ...structuredClone(d.data()) })); },
+    async list() { return (await db.collection(root).get()).docs.filter((d) => d.id !== "_library").map((d) => ({ id: d.id, ...structuredClone(d.data()) })); },
+    // The player's own characters and personas for chats, in one "library" record beside the adventures.
+    async listLib(kind) { return (await db.doc(`${root}/_library`).collection(kind).get()).docs.map((d) => ({ id: d.id, ...structuredClone(d.data()) })); },
+    async saveLib(kind, item) {
+      if (!libReady) { await db.doc(`${root}/_library`).set({ kind: "library" }); libReady = true; }
+      await db.doc(`${root}/_library`).collection(kind).doc(item.id).set(item);
+    },
+    removeLib: (kind, id) => db.doc(`${root}/_library`).collection(kind).doc(id).delete(),
     async load(id) {
       const [m, t] = await Promise.all([db.doc(`${root}/${id}`).get(), turns(id).orderBy("n").limit(1000).get()]);
       return m.exists ? { id, ...structuredClone(m.data()), turns: t.docs.map((d) => structuredClone(d.data())) } : null;
@@ -56,9 +71,13 @@ function dbStore(db, uid) {
 
 function memoryStore() {
   const all = new Map();
+  const lib = {};
   return {
     persistent: false,
     async list() { return [...all.values()]; },
+    async listLib(kind) { return [...(lib[kind] ?? new Map()).values()].map((x) => structuredClone(x)); },
+    async saveLib(kind, item) { (lib[kind] ??= new Map()).set(item.id, structuredClone(item)); },
+    async removeLib(kind, id) { lib[kind]?.delete(id); },
     async load(id) { return all.get(id) ? structuredClone(all.get(id)) : null; },
     async saveMeta(c) { all.set(c.id, structuredClone({ ...c, turns: all.get(c.id)?.turns ?? [], updated: Date.now() })); },
     async addTurn(c, t) { all.get(c.id).turns.push(structuredClone(t)); },
@@ -111,7 +130,7 @@ async function renderHome() {
     <li>
       <div class="grow">
         <div>${esc(c.title)}</div>
-        <div class="meta">${esc(c.character.name)}, level ${Number(c.character.level)} ${esc(c.character.cls)} ·
+        <div class="meta">${isChat(c.setup) ? `A conversation with ${esc(c.setup.ai?.name)}, as ${esc(c.character.name)}` : `${esc(c.character.name)}, level ${Number(c.character.level)} ${esc(c.character.cls)}`} ·
           last played ${new Date(c.updated).toLocaleDateString()}</div>
       </div>
       <button data-play="${esc(c.id)}" class="primary">Play</button>
@@ -148,11 +167,26 @@ const showClassInfo = () => { $("#class-info").innerHTML = classInfoHtml($("#cls
 $("#cls-select").addEventListener("change", showClassInfo);
 function renderNewStats() { $("#stats-grid").innerHTML = statsHtml(newScores); }
 $("#btn-reroll").addEventListener("click", () => { newScores = rollAbilityScores(); renderNewStats(); });
-$("#btn-new").addEventListener("click", () => { $("#new-form").reset(); newScores = rollAbilityScores(); renderNewStats(); showClassInfo(); show("new"); });
+$("#btn-new").addEventListener("click", () => { $("#new-form").reset(); newScores = rollAbilityScores(); renderNewStats(); showClassInfo(); showMode(); show("new"); });
+
+// Adventure or character chat: only the chosen side of the form is shown, checked and sent.
+const chatForm = setupChatForm({ getStore: () => store, ask });
+function showMode() {
+  const chat = $("#new-form input[name=mode]:checked")?.value === "chat";
+  $("#chat-fields").hidden = !chat;
+  $("#adventure-fields").hidden = chat;
+  for (const f of $("#chat-fields").querySelectorAll("fieldset")) f.disabled = !chat;
+  for (const f of $("#adventure-fields").querySelectorAll("fieldset")) f.disabled = chat;
+  $("#btn-begin-new").textContent = chat ? "Begin the conversation" : "Begin the adventure";
+  $("#new-form h1").textContent = chat ? "New conversation" : "New adventure";
+  if (chat) chatForm.refresh().catch((e) => console.error(e));
+}
+for (const r of document.querySelectorAll("#new-form input[name=mode]")) r.addEventListener("change", showMode);
 $("#btn-cancel-new").addEventListener("click", renderHome);
 
 $("#new-form").addEventListener("submit", async (e) => {
   e.preventDefault();
+  if ($("#new-form input[name=mode]:checked")?.value === "chat") return newChat();
   const f = new FormData(e.target);
   const custom = f.get("world") === "custom";
   const name = f.get("name").trim();
@@ -171,6 +205,28 @@ $("#new-form").addEventListener("submit", async (e) => {
   beginAdventure();
 });
 
+// A new character chat: the character's card is copied into the chat, so later edits in the
+// library don't change a conversation already begun.
+async function newChat() {
+  let choice;
+  try { choice = chatForm.read(); } catch (err) { $("#new-error").textContent = err.message; $("#new-error").hidden = false; return; }
+  $("#new-error").hidden = true;
+  const { ai, persona, savePersona, extra } = choice;
+  if (savePersona) await store.saveLib("personas", { ...persona, updated: Date.now() }).catch(() => {});
+  const c = {
+    id: crypto.randomUUID(),
+    title: `${persona.name} and ${ai.name}`,
+    created: Date.now(),
+    setup: { mode: "chat", ai, persona: { name: persona.name, appearance: persona.appearance, background: persona.background }, extra, world: `A conversation with ${ai.name}`, names: "auto" },
+    character: makePersona(persona),
+    secrets: { outline: "", notes: [] },
+    turns: [],
+  };
+  try { await store.saveMeta(c); } catch { setStatus("The conversation couldn't be saved."); return renderHome(); }
+  openCampaign(c);
+  beginAdventure();
+}
+
 // ---------- playing ----------
 function turnEntries(t) {
   return [...(t.player ? [{ kind: "player", text: t.player }] : []), ...t.events];
@@ -179,6 +235,13 @@ function turnEntries(t) {
 // Draw the character sheet, with luck points as this adventure's difficulty sets them.
 function renderSheet(ch) {
   const c = Object.isFrozen(ch) ? structuredClone(ch) : ch; // stored snapshots are read-only
+  if (chatting()) {
+    ensurePersona(c);
+    $("#sheet").innerHTML = chatSheetHtml(campaign.setup);
+    $("#journal").innerHTML = journalHtml(c);
+    $("#chapters").innerHTML = chaptersHtml(campaign?.chapters);
+    return;
+  }
   ensureCharacter(c, campaign?.setup);
   $("#sheet").innerHTML = sheetHtml(c);
   $("#journal").innerHTML = journalHtml(c);
@@ -238,7 +301,10 @@ async function writeChapters(signal) {
 
 function openCampaign(c) {
   campaign = c;
-  ensureCharacter(c.character, c.setup);
+  document.body.classList.toggle("chat-mode", isChat(c.setup));
+  if (isChat(c.setup) && $("#map-tab")) { $("#map-tab").hidden = true; document.querySelector(".tabs [data-tab=sheet]")?.click(); }
+  $("#action").placeholder = isChat(c.setup) ? "What do you say or do? (Enter to send, Shift+Enter for a new line)" : "What do you do? (Enter to send, Shift+Enter for a new line)";
+  ensureSide(c.character);
   c.secrets ??= { outline: "", notes: [] };
   c.secrets.notes ??= [];
   $("#player-notes").value = c.playerNotes ?? "";
@@ -248,12 +314,12 @@ function openCampaign(c) {
   setBusy(false);
   showLatestTurn(); // pick up reading at the start of the last reply
   $("#action").focus({ preventScroll: true });
-  if (c.turns.length && !c.secrets.outline) {
+  if (c.turns.length && !c.secrets.outline && !isChat(c.setup)) {
     $("#log").insertAdjacentHTML("beforeend", entryHtml({ kind: "notice",
       text: "Tip: this adventure began before secret outlines existed. To help the Game Master keep its mysteries straight, open Settings and choose “Prepare one from the story so far”." }));
   }
   if (!c.turns.length) {
-    $("#log").insertAdjacentHTML("beforeend", `<div class="entry"><button class="primary" id="btn-begin">Begin the adventure</button></div>`);
+    $("#log").insertAdjacentHTML("beforeend", `<div class="entry"><button class="primary" id="btn-begin">${isChat(c.setup) ? "Begin the conversation" : "Begin the adventure"}</button></div>`);
     $("#btn-begin").addEventListener("click", beginAdventure);
   }
 }
@@ -261,8 +327,22 @@ function openCampaign(c) {
 // A new adventure: the Game Master prepares the secret outline, then sets the opening scene.
 async function beginAdventure() {
   $("#btn-begin")?.closest(".entry").remove();
+  if (chatting()) return beginChat();
   if (!campaign.secrets.outline) await prepareOutline();
   takeTurn(OPENING, { opening: true });
+}
+
+// A chat begins with the character's first message as written, or, without one, an opening the AI writes.
+async function beginChat() {
+  const first = firstMessage(campaign.setup);
+  if (!first) return takeTurn(CHAT_OPENING, { opening: true });
+  const turn = { n: 0, player: null, events: [{ kind: "gm", text: first }], gm: first,
+    characterBefore: campaign.character, notesBefore: campaign.secrets.notes.length, at: Date.now() };
+  campaign.turns.push(turn);
+  renderTurns();
+  try { await store.addTurn(campaign, turn); await store.saveMeta(campaign); }
+  catch { $("#log").insertAdjacentHTML("beforeend", entryHtml({ kind: "notice", text: "The conversation couldn't be saved just now." })); }
+  $("#action").focus({ preventScroll: true });
 }
 
 // While a turn is waiting for the Game Master, the story follows the newest entry. When the
@@ -304,7 +384,7 @@ async function regenerate() {
   campaign.secrets.notes = campaign.secrets.notes.slice(0, last.notesBefore ?? campaign.secrets.notes.length);
   renderTurns();
   renderSheet(campaign.character);
-  await takeTurn(last.player ?? OPENING, { opening: !last.player, regen: { last, alts, restore } });
+  await takeTurn(last.player ?? openingText(), { opening: !last.player, regen: { last, alts, restore } });
 }
 
 async function showVersion(i) {
@@ -412,22 +492,24 @@ async function prepareOutline() {
 // Claude keeps no memory between turns, so each turn sends the rules and as much
 // of the story as fits, newest first, followed by the sheet and the player's action.
 function buildInput(text, secrets) {
-  let rules = systemPrompt(campaign.setup, secrets, memoryOf(campaign)) + `
+  const chat = chatting();
+  const sideText = () => chat ? `<persona>\n${personaText(campaign.character)}\n</persona>` : `<character_sheet>\n${sheetText(campaign.character)}\n</character_sheet>`;
+  let rules = (chat ? chatSystemPrompt(campaign.setup, secrets, memoryOf(campaign)) : systemPrompt(campaign.setup, secrets, memoryOf(campaign))) + `
 
 ABOUT THIS APP
 - Your reply is shown straight to the player as the story. Write only narration and dialogue.
 - Before each player message, the app adds an <app_record> of the rolls and sheet and journal changes from your previous turn, and sometimes an <app_note>. They're written by the app for you alone. Never write records, tags or summaries of rolls, the sheet or the journal yourself: the tools make those changes, and writing them doesn't.
-${toolsOk ? "" : "- The rules tools are unavailable on this device: decide uncertain outcomes fairly yourself using the numbers on the sheet, and say plainly when the character fails or is hurt.\n"}`;
+${toolsOk || chat ? "" : "- The rules tools are unavailable on this device: decide uncertain outcomes fairly yourself using the numbers on the sheet, and say plainly when the character fails or is hurt.\n"}${chat ? "- The player's latest message begins with their persona and journal in <persona> tags.\n" : ""}`;
   // Each past turn: the player's message (after the app's record of the turn before it), then
   // the Game Master's narration alone.
   const record = (t) => { const r = t && appRecord(t.events); return r ? `<app_record>\n${r}\n</app_record>\n\n` : ""; };
   const past = [];
-  let used = bytes(rules) + bytes(sheetText(campaign.character)) + bytes(text) + 2000;
+  let used = bytes(rules) + bytes(sideText()) + bytes(text) + 2000;
   let trimmed = false;
   for (let i = campaign.turns.length - 1; i >= chaptersEnd(campaign); i--) { // older turns are in the chapters
     const t = campaign.turns[i];
     const pair = [
-      { role: "user", content: (i > chaptersEnd(campaign) ? record(campaign.turns[i - 1]) : "") + (t.player || OPENING) },
+      { role: "user", content: (i > chaptersEnd(campaign) ? record(campaign.turns[i - 1]) : "") + (t.player || openingText()) },
       { role: "assistant", content: stripMechanics(t.gm) || "(The story continues.)" },
     ];
     const size = bytes(pair[0].content) + bytes(pair[1].content);
@@ -437,12 +519,12 @@ ${toolsOk ? "" : "- The rules tools are unavailable on this device: decide uncer
   }
   const last = campaign.turns.at(-1);
   const notes = [record(last), last?.missedJournal ? `${missedJournalNote(last.missedJournal)}\n\n` : ""].join("");
-  const names = freshNamesText(campaign.setup); // a few new names, drawn at random in the world's style
+  const names = chat ? "" : freshNamesText(campaign.setup); // a few new names, drawn at random in the world's style
   if (trimmed) rules += "- Part of the story before the newest turns has been trimmed to fit. Rely on THE STORY SO FAR, the journal and the notes in the character sheet for older facts, and stay consistent with what follows.\n";
   return [
     { role: "user", content: rules },
     ...past,
-    { role: "user", content: `${notes}<character_sheet>\n${sheetText(campaign.character)}\n</character_sheet>\n\n${names ? `${names}\n\n` : ""}${text}` },
+    { role: "user", content: `${notes}${sideText()}\n\n${names ? `${names}\n\n` : ""}${text}` },
   ];
 }
 
@@ -473,7 +555,7 @@ async function takeTurn(text, { opening = false, regen = null } = {}) {
   $("#swipes")?.remove(); // versions are offered again once this turn is done
   const box = document.createElement("div");
   $("#log").append(box);
-  const character = ensureCharacter(structuredClone(campaign.character), campaign.setup);
+  const character = ensureSide(structuredClone(campaign.character));
   const secrets = structuredClone(campaign.secrets); // record_secret adds to this turn's copy
   const once = {}; // what has happened this turn, for rules that apply once a turn
   character.news = []; // the player's level-up choices go to the Game Master once, in this turn's sheet
@@ -484,7 +566,7 @@ async function takeTurn(text, { opening = false, regen = null } = {}) {
   const draw = () => {
     box.innerHTML = (player ? entryHtml({ kind: "player", text: player }) : "")
       + interleave(full, marks).map(entryHtml).join("")
-      + `<div class="entry thinking">The Game Master is ${full ? "writing" : "thinking"}</div>`;
+      + `<div class="entry thinking">${esc(narrator())} is ${full ? "writing" : "thinking"}</div>`;
     if (follow && (full || marks.length)) {
       follow = false; // the reply has begun: show its start, then leave the page alone
       showStart(() => box.children[player ? 1 : 0]); // box is redrawn as text arrives, so look it up each time
@@ -493,10 +575,12 @@ async function takeTurn(text, { opening = false, regen = null } = {}) {
   draw();
 
   // Each tool runs in this page: engine.js applies the rules to this turn's copy of the sheet.
-  const tools = TOOLS.slice(0, maxTools).map((t) => ({
+  const chat = chatting();
+  const tools = (chat ? CHAT_TOOLS : TOOLS).slice(0, maxTools).map((t) => ({
     name: t.name, description: t.description, inputSchema: t.input_schema,
     execute(input) {
-      const { result, events } = executeTool(t.name, input, character, { secrets, difficulty: difficultyOf(campaign.setup), turn: once }); // throws: Claude sees the error and corrects itself
+      const ctx = { secrets, difficulty: difficultyOf(campaign.setup), turn: once };
+      const { result, events } = chat ? chatTool(t.name, input, character, ctx) : executeTool(t.name, input, character, ctx); // throws: Claude sees the error and corrects itself
       for (const ev of events) marks.push({ at: full.length, ev });
       renderSheet(character);
       draw();
@@ -563,7 +647,7 @@ async function takeTurn(text, { opening = false, regen = null } = {}) {
       $("#log").insertAdjacentHTML("beforeend", entryHtml({ kind: "notice", text: regen ? `The turn couldn't be written again: ${errorText(e)}` : errorText(e) }));
       if (opening && !regen) {
         $("#log").insertAdjacentHTML("beforeend", `<div class="entry"><button class="primary" id="btn-begin">Try starting the adventure again</button></div>`);
-        $("#btn-begin").addEventListener("click", () => takeTurn(OPENING, { opening: true }));
+        $("#btn-begin").addEventListener("click", () => takeTurn(openingText(), { opening: true }));
       }
     }
     console.error(e);
@@ -653,7 +737,9 @@ function renderSecrets() {
   $("#btn-outline").disabled = busy;
   $("#secret-view").hidden = !sec.outline && !sec.notes.length;
   $("#secret-view").open = false;
-  $("#secret-text").textContent = (sec.outline || "(No outline.)") + (sec.notes.length ? `\n\nNOTED DURING PLAY\n${sec.notes.map((n) => `- ${n}`).join("\n")}` : "");
+  $("#secret-text").textContent = chatting()
+    ? sec.notes.map((n) => `- ${n}`).join("\n")
+    : (sec.outline || "(No outline.)") + (sec.notes.length ? `\n\nNOTED DURING PLAY\n${sec.notes.map((n) => `- ${n}`).join("\n")}` : "");
 }
 
 $("#btn-outline").addEventListener("click", async () => {

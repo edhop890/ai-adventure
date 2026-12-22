@@ -13,7 +13,7 @@ export function chapterPrompt(setup, character, story, earlier) {
   return `You are keeping the chronicle of a solo role-playing adventure. Below is the next part of the story, as played: the player's actions and the Game Master's narration. Write it up as one chapter of the chronicle, so the Game Master can remember it after the full text is gone.
 
 SETTING: ${setup.world}
-THE HERO: ${character.name}, ${character.cls}${character.concept ? ` (${character.concept})` : ""}
+THE HERO: ${character.name}${character.cls ? `, ${character.cls}` : ""}${character.concept ? ` (${character.concept})` : ""}
 ${earlier.length ? `EARLIER CHAPTERS: ${earlier.map((c) => c.title).join("; ")}\n` : ""}
 Write:
 - First line: a short chapter title (at most 8 words), with no "Chapter" or number.
@@ -29,7 +29,7 @@ export function mergePrompt(setup, character, chapters) {
   return `You are keeping the chronicle of a solo role-playing adventure. These are its earliest chapters. Condense them into one chapter of 200 to 300 words that keeps every name, place, promise, item and unresolved thread a Game Master would need, and drops the rest.
 
 SETTING: ${setup.world}
-THE HERO: ${character.name}, ${character.cls}
+THE HERO: ${character.name}${character.cls ? `, ${character.cls}` : ""}
 
 First line: a short title for the whole stretch (at most 8 words). Then the prose, past tense, third person.
 

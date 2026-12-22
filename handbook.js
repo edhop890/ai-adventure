@@ -38,6 +38,7 @@ const SECTIONS = [
   ["companions", "Companions"],
   ["journal", "The journal and the story so far"],
   ["map", "The map of places"],
+  ["chat", "Conversations with a character"],
   ["outline", "The Game Master's secret outline"],
 ];
 
@@ -318,6 +319,22 @@ ${table(["Type", "AC", "Hit points", "To hit", "Damage", "Talent (once per rest)
   <li>It shows how places connect, not true distances or directions: it's a diagram, not a surveyed map.</li>
   <li>The Game Master records places as you hear of them and reach them, and it is told to keep distances consistent
       with what's recorded.</li>
+</ul>
+</section>
+
+<section id="hb-chat">
+<h2>Conversations with a character</h2>
+<p>Instead of an adventure, you can choose <strong>a conversation with a character</strong> when you begin
+(on the Claude page). The AI plays that character, narrates the scene, and plays anyone else the scenario needs.
+There are no dice or rules: it's pure conversation and story.</p>
+<ul>
+  <li><strong>The character:</strong> two come with the game, and you can write your own with <strong>＋ New character</strong>:
+      name, appearance, personality, scenario, and optionally a first message, example dialogue and instructions for the AI.
+      Write {{user}} for your name and {{char}} for theirs. Editing a character that came with the game keeps your version;
+      you can restore the original.</li>
+  <li><strong>You:</strong> a persona with a name, appearance and background. Saved personas can be chosen again for later chats.</li>
+  <li>A chat keeps its own copy of the character, so editing a character later doesn't change a conversation already begun.</li>
+  <li>The journal, your own notes, chapters of the story so far, Undo and Regenerate all work as in an adventure.</li>
 </ul>
 </section>
 
