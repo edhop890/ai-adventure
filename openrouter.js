@@ -2,15 +2,12 @@
 // OpenRouter speaks the OpenAI-style "chat completions" format, so this file translates.
 // The story is always saved in Anthropic's format, so an adventure can switch between
 // Anthropic and OpenRouter (or between models) at any time.
-import { sheetText, ensureCharacter, difficultyOf } from "./rules.js";
-import { TOOLS, systemPrompt, outlinePrompt } from "./prompt.js";
-import { executeTool } from "./engine.js";
-import { freshNamesText } from "./names.js";
+import { outlinePrompt } from "./prompt.js";
+import { turnKit } from "./turn-kit.js";
 import { TurnError } from "./turn-error.js";
-import { chaptersEnd, memoryOf } from "./chapters.js";
+import { chaptersEnd } from "./chapters.js";
 
 const API = "https://openrouter.ai/api/v1";
-const OR_TOOLS = TOOLS.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.input_schema } }));
 
 // ---------- the model list (public; no key needed) ----------
 const MODELS_CACHE = "ai-adventure.openrouter-models";
@@ -226,24 +223,16 @@ function baseBody(settings, info) {
 /** Same contract as gm.js playTurn. */
 export async function playTurn({ campaign, settings, playerText, signal, ui }) {
   const info = await modelInfo(settings.orModel);
-  const character = ensureCharacter(structuredClone(campaign.character), campaign.setup);
   const secrets = structuredClone(campaign.secrets ?? { outline: "", notes: [] });
-  const once = {}; // what has happened this turn, for rules that apply once a turn
+  const kit = turnKit(campaign, secrets); // adventure or character chat
+  const { character } = kit;
+  const tools = kit.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.input_schema } }));
   const start = chaptersEnd(campaign); // older turns are sent as chapters instead (chapters.js)
   const messages = campaign.messages.slice(start); // saved story, Anthropic format
   const events = [];
   let cost = 0;
 
-  const names = freshNamesText(campaign.setup); // a few new names, drawn at random in the world's style
-  messages.push({
-    role: "user",
-    content: [
-      { type: "text", text: `<character_sheet>\n${sheetText(character)}\n</character_sheet>` },
-      ...(names ? [{ type: "text", text: names }] : []),
-      { type: "text", text: playerText },
-    ],
-  });
-  character.news = []; // the player's level-up choices went to the Game Master once, in the sheet above
+  messages.push({ role: "user", content: [...kit.intro, playerText].map((text) => ({ type: "text", text })) });
   const orMessages = toOpenAI(messages); // this turn's conversation, OpenAI format
   let sendReasoning = true;
 
@@ -255,8 +244,8 @@ export async function playTurn({ campaign, settings, playerText, signal, ui }) {
       current.text += delta;
       ui.gmText(current, delta);
     };
-    const body = { ...baseBody(settings, info), tools: OR_TOOLS,
-      messages: addCacheMarks(settings.orModel, systemPrompt(campaign.setup, secrets, memoryOf(campaign)),
+    const body = { ...baseBody(settings, info), tools,
+      messages: addCacheMarks(settings.orModel, kit.system,
         sendReasoning ? orMessages : orMessages.map(({ reasoning_details, ...m }) => m)) };
     let reply;
     try {
@@ -304,7 +293,7 @@ export async function playTurn({ campaign, settings, playerText, signal, ui }) {
       let content, isError = false;
       try {
         if (c.bad) throw new Error("The tool's arguments weren't valid JSON. Call it again with a JSON object.");
-        const { result, events: evs } = executeTool(c.name, c.input, character, { secrets, difficulty: difficultyOf(campaign.setup), turn: once });
+        const { result, events: evs } = kit.run(c.name, c.input);
         for (const ev of evs) { events.push(ev); ui.event(ev); }
         ui.sheet(character);
         content = typeof result === "string" ? result : JSON.stringify(result);

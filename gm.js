@@ -1,11 +1,9 @@
 // The Game Master: talks to Claude through the official Anthropic SDK.
 import Anthropic from "./vendor/anthropic-sdk.js";
-import { sheetText, ensureCharacter, difficultyOf } from "./rules.js";
-import { TOOLS, systemPrompt, outlinePrompt } from "./prompt.js";
-import { executeTool } from "./engine.js";
-import { freshNamesText } from "./names.js";
+import { outlinePrompt } from "./prompt.js";
+import { turnKit } from "./turn-kit.js";
 import { TurnError } from "./turn-error.js";
-import { chaptersEnd, memoryOf } from "./chapters.js";
+import { chaptersEnd } from "./chapters.js";
 import * as openRouter from "./openrouter.js";
 
 export { TurnError };
@@ -13,8 +11,6 @@ export { TurnError };
 /** Whether Settings has what the chosen service needs. */
 export const isReady = (s) => s.provider === "openrouter" ? !!(s.orKey && s.orModel) : !!s.apiKey;
 
-// Tool inputs stream as they're written; engine.js validates every input before acting on it.
-const API_TOOLS = TOOLS.map((t) => ({ ...t, eager_input_streaming: true }));
 
 export const MODELS = {
   "claude-opus-5-5":   { label: "Claude Opus 5.5: best storytelling ($4 / $20 per million tokens)", input: 4,   output: 20,  cacheRead: 0.20, cacheWrite: 5 },
@@ -45,24 +41,17 @@ export async function playTurn(args) {
 async function playTurnAnthropic({ campaign, settings, playerText, signal, ui }) {
   const client = new Anthropic({ apiKey: settings.apiKey, dangerouslyAllowBrowser: true, maxRetries: 2 });
   const model = settings.model in MODELS ? settings.model : DEFAULT_MODEL;
-  const character = ensureCharacter(structuredClone(campaign.character), campaign.setup);
   const secrets = structuredClone(campaign.secrets ?? { outline: "", notes: [] }); // record_secret adds to this copy
-  const once = {}; // what has happened this turn, for rules that apply once a turn
+  const kit = turnKit(campaign, secrets); // adventure or character chat
+  const { character } = kit;
+  // Tool inputs stream as they're written; every input is checked before it's acted on.
+  const tools = kit.tools.map((t) => ({ ...t, eager_input_streaming: true }));
   const start = chaptersEnd(campaign); // older turns are sent as chapters instead (chapters.js)
   const messages = campaign.messages.slice(start); // saved story, Anthropic format
   const events = []; // what to show in the story log: {kind, ...}
   let cost = 0;
 
-  const names = freshNamesText(campaign.setup); // a few new names, drawn at random in the world's style
-  messages.push({
-    role: "user",
-    content: [
-      { type: "text", text: `<character_sheet>\n${sheetText(character)}\n</character_sheet>` },
-      ...(names ? [{ type: "text", text: names }] : []),
-      { type: "text", text: playerText },
-    ],
-  });
-  character.news = []; // the player's level-up choices went to the Game Master once, in the sheet above
+  messages.push({ role: "user", content: [...kit.intro, playerText].map((text) => ({ type: "text", text })) });
 
   for (let step = 0; step < 10; step++) {
     ui.thinking(true);
@@ -70,8 +59,8 @@ async function playTurnAnthropic({ campaign, settings, playerText, signal, ui })
     const stream = client.beta.messages.stream({
       model,
       max_tokens: 16000,
-      system: systemPrompt(campaign.setup, secrets, memoryOf(campaign)),
-      tools: API_TOOLS,
+      system: kit.system,
+      tools,
       messages,
       output_config: { effort: settings.effort || "medium" },
       cache_control: { type: "ephemeral" }, // re-sending the whole story is ~10x cheaper when cached
@@ -111,7 +100,7 @@ async function playTurnAnthropic({ campaign, settings, playerText, signal, ui })
     const results = [];
     for (const tool of toolUses) {
       try {
-        const { result, events: evs } = executeTool(tool.name, tool.input, character, { secrets, difficulty: difficultyOf(campaign.setup), turn: once });
+        const { result, events: evs } = kit.run(tool.name, tool.input);
         for (const ev of evs) { events.push(ev); ui.event(ev); }
         ui.sheet(character);
         results.push({ type: "tool_result", tool_use_id: tool.id, content: typeof result === "string" ? result : JSON.stringify(result) });

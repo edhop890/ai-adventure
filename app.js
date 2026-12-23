@@ -9,7 +9,9 @@ import { chapterPrompt, mergePrompt, parseChapter, mergeCount, chaptersEnd } fro
 import { fetchModels, priceLabel } from "./openrouter.js";
 import { namesOptionsHtml, styleFromOutline } from "./names.js";
 import { scrollToEnd, showStart, showLatestTurn, keepPlace, nudge } from "./scroll.js";
-import { listCampaigns, getCampaign, saveCampaign, deleteCampaign, loadSettings, saveSettings } from "./storage.js";
+import { listCampaigns, getCampaign, saveCampaign, deleteCampaign, loadSettings, saveSettings, library } from "./storage.js";
+import { isChat, CHAT_OPENING, chatSheetHtml, makePersona, ensurePersona, firstMessage } from "./chat.js";
+import { setupChatForm } from "./chat-ui.js";
 import { stripMechanics, claimedJournal, missedJournalNote } from "./mechanics.js";
 
 const $ = (sel) => document.querySelector(sel);
@@ -21,6 +23,11 @@ let abort = null;
 let newScores = rollAbilityScores();
 
 const OPENING = "Begin the adventure: introduce my character's situation and set the opening scene.";
+
+// Adventure or character chat (chat.js): what differs between them.
+const chatting = () => isChat(campaign?.setup);
+const openingText = () => (chatting() ? CHAT_OPENING : OPENING);
+const narrator = () => (chatting() ? campaign.setup.ai.name : "The Game Master");
 
 // ---------- views ----------
 function show(view) {
@@ -43,7 +50,7 @@ async function renderHome() {
     <li>
       <div class="grow">
         <div>${esc(c.title)}</div>
-        <div class="meta">${esc(c.character.name)}, level ${c.character.level} ${esc(c.character.cls)} ·
+        <div class="meta">${isChat(c.setup) ? `A conversation with ${esc(c.setup.ai?.name)}, as ${esc(c.character.name)}` : `${esc(c.character.name)}, level ${c.character.level} ${esc(c.character.cls)}`} ·
           ${c.log.length} entries · last played ${new Date(c.updated).toLocaleDateString()}</div>
       </div>
       <button data-play="${esc(c.id)}" class="primary">Play</button>
@@ -103,11 +110,26 @@ function renderNewStats() {
   $("#stats-grid").innerHTML = statsHtml(newScores);
 }
 $("#btn-reroll").addEventListener("click", () => { newScores = rollAbilityScores(); renderNewStats(); });
-$("#btn-new").addEventListener("click", () => { $("#new-form").reset(); newScores = rollAbilityScores(); renderNewStats(); showClassInfo(); show("new"); });
+$("#btn-new").addEventListener("click", () => { $("#new-form").reset(); $("#new-error").hidden = true; newScores = rollAbilityScores(); renderNewStats(); showClassInfo(); showMode(); show("new"); });
+
+// Adventure or character chat: only the chosen side of the form is shown, checked and sent.
+const chatForm = setupChatForm({ getStore: () => library, ask: async (q) => confirm(q) });
+function showMode() {
+  const chat = $("#new-form input[name=mode]:checked")?.value === "chat";
+  $("#chat-fields").hidden = !chat;
+  $("#adventure-fields").hidden = chat;
+  for (const f of $("#chat-fields").querySelectorAll("fieldset")) f.disabled = !chat;
+  for (const f of $("#adventure-fields").querySelectorAll("fieldset")) f.disabled = chat;
+  $("#btn-begin-new").textContent = chat ? "Begin the conversation" : "Begin the adventure";
+  $("#new-form h1").textContent = chat ? "New conversation" : "New adventure";
+  if (chat) chatForm.refresh().catch((e) => console.error(e));
+}
+for (const r of document.querySelectorAll("#new-form input[name=mode]")) r.addEventListener("change", showMode);
 $("#btn-cancel-new").addEventListener("click", renderHome);
 
 $("#new-form").addEventListener("submit", async (e) => {
   e.preventDefault();
+  if ($("#new-form input[name=mode]:checked")?.value === "chat") return newChat();
   const f = new FormData(e.target);
   const world = f.get("world") === "custom" ? (f.get("extra") || "A setting of the player's choosing") : f.get("world");
   const name = f.get("name").trim();
@@ -126,19 +148,45 @@ $("#new-form").addEventListener("submit", async (e) => {
   beginAdventure();
 });
 
+// A new character chat: the character's card is copied into the chat, so later edits in the
+// library don't change a conversation already begun.
+async function newChat() {
+  let choice;
+  try { choice = chatForm.read(); } catch (err) { $("#new-error").textContent = err.message; $("#new-error").hidden = false; return; }
+  $("#new-error").hidden = true;
+  const { ai, persona, savePersona, extra } = choice;
+  if (savePersona) await library.saveLib("personas", { ...persona, updated: Date.now() }).catch(() => {});
+  const c = {
+    id: crypto.randomUUID(),
+    title: `${persona.name} and ${ai.name}`,
+    created: Date.now(),
+    setup: { mode: "chat", ai, persona: { name: persona.name, appearance: persona.appearance, background: persona.background }, extra, world: `A conversation with ${ai.name}`, names: "auto" },
+    character: makePersona(persona),
+    messages: [], log: [], checkpoints: [], cost: 0,
+    secrets: { outline: "", notes: [] },
+  };
+  await saveCampaign(c);
+  openCampaign(c);
+  beginAdventure();
+}
+
 // ---------- playing ----------
 function openCampaign(c) {
   campaign = c;
-  ensureCharacter(c.character);
+  const chat = isChat(c.setup);
+  document.body.classList.toggle("chat-mode", chat);
+  if (chat && $("#map-tab")) { $("#map-tab").hidden = true; document.querySelector(".tabs [data-tab=sheet]")?.click(); }
+  $("#action").placeholder = chat ? "What do you say or do? (Enter to send, Shift+Enter for a new line)" : "What do you do? (Enter to send, Shift+Enter for a new line)";
+  if (chat) ensurePersona(c.character); else ensureCharacter(c.character);
   c.secrets ??= { outline: "", notes: [] };
   c.secrets.notes ??= [];
   $("#player-notes").value = c.playerNotes ?? "";
   renderLog();
   if (!c.log.length) {
-    appendEntry(`<div class="entry"><button class="primary" id="btn-begin">Begin the adventure</button></div>`)
+    appendEntry(`<div class="entry"><button class="primary" id="btn-begin">${chat ? "Begin the conversation" : "Begin the adventure"}</button></div>`)
       .querySelector("button").addEventListener("click", beginAdventure);
   }
-  if (c.log.length && !c.secrets.outline) {
+  if (c.log.length && !c.secrets.outline && !chat) {
     appendEntry(entryHtml({ kind: "notice",
       text: "Tip: this adventure began before secret outlines existed. To help the Game Master keep its mysteries straight, open Settings and choose “Prepare one from the story so far”." }));
   }
@@ -210,7 +258,7 @@ async function regenerate() {
   rollBack(cp);
   renderLog();
   renderSheet(campaign.character);
-  await takeTurn(cp.text || OPENING, { hidden: !cp.text, regenerating: true });
+  await takeTurn(cp.text || openingText(), { hidden: !cp.text, regenerating: true });
 }
 
 $("#log").addEventListener("click", async (e) => {
@@ -245,6 +293,13 @@ function appendEntry(html) {
 }
 
 function renderSheet(ch) {
+  if (chatting()) {
+    ensurePersona(ch);
+    $("#sheet").innerHTML = chatSheetHtml(campaign.setup);
+    $("#journal").innerHTML = journalHtml(ch);
+    $("#chapters").innerHTML = chaptersHtml(campaign?.chapters);
+    return;
+  }
   ensureCharacter(ch, campaign?.setup); // luck points follow the adventure's difficulty
   $("#sheet").innerHTML = sheetHtml(ch);
   $("#journal").innerHTML = journalHtml(ch);
@@ -272,10 +327,10 @@ const size = (msgs) => JSON.stringify(msgs).length;
 const turnStarts = (msgs) => msgs.flatMap((m, i) => m.role === "user" && (typeof m.content === "string" || m.content.some((b) => b.type === "text")) ? [i] : []);
 function readable(m) {
   const blocks = typeof m.content === "string" ? [{ type: "text", text: m.content }] : m.content;
-  const text = blocks.filter((b) => b.type === "text" && !/^<(character_sheet|fresh_names)>/.test(b.text)).map((b) => b.text).join("\n").trim();
+  const text = blocks.filter((b) => b.type === "text" && !/^<(character_sheet|fresh_names|persona)>/.test(b.text)).map((b) => b.text).join("\n").trim();
   if (!text) return "";
-  if (m.role === "assistant") return `GAME MASTER: ${text}`;
-  return text === OPENING ? "(The adventure begins.)" : `PLAYER: ${text}`;
+  if (m.role === "assistant") return `${chatting() ? campaign.setup.ai.name.toUpperCase() : "GAME MASTER"}: ${text}`;
+  return text === OPENING || text === CHAT_OPENING ? "(The story begins.)" : `PLAYER: ${text}`;
 }
 
 async function writeChapters(signal) {
@@ -319,10 +374,31 @@ function setBusy(on) {
 
 // A new adventure: the Game Master prepares the secret outline, then sets the opening scene.
 async function beginAdventure() {
+  if (chatting()) return beginChat();
   if (!isReady(settings)) return openSettings();
   $("#btn-begin")?.closest(".entry").remove();
   if (!campaign.secrets.outline) await prepareOutline();
   takeTurn(OPENING, { hidden: true });
+}
+
+// A chat begins with the character's first message as written (no AI call, so no key needed yet),
+// or, without one, an opening the AI writes. The written one is kept as the reply to a hidden
+// opening request, so the story sent to the AI starts with the player, as it must.
+async function beginChat() {
+  const first = firstMessage(campaign.setup);
+  if (!first) {
+    if (!isReady(settings)) return openSettings();
+    $("#btn-begin")?.closest(".entry").remove();
+    return takeTurn(CHAT_OPENING, { hidden: true });
+  }
+  $("#btn-begin")?.closest(".entry").remove();
+  campaign.messages = [{ role: "user", content: [{ type: "text", text: CHAT_OPENING }] }, { role: "assistant", content: [{ type: "text", text: first }] }];
+  campaign.log = [{ kind: "gm", text: first }];
+  await saveCampaign(campaign);
+  renderLog();
+  setBusy(false);
+  showStart($("#log .entry.gm"));
+  $("#action").focus({ preventScroll: true });
 }
 
 // The story so far as plain text, newest part kept if it's too long.
@@ -410,7 +486,7 @@ async function takeTurn(text, { hidden = false, regenerating = false } = {}) {
 
   const ui = {
     thinking(on) {
-      if (on && !thinkingEl) thinkingEl = appendEntry(`<div class="entry thinking">The Game Master is thinking</div>`);
+      if (on && !thinkingEl) thinkingEl = appendEntry(`<div class="entry thinking">${esc(narrator())} is thinking</div>`);
       if (!on && thinkingEl) { thinkingEl.remove(); thinkingEl = null; }
     },
     gmText(ev) {
@@ -464,8 +540,8 @@ async function takeTurn(text, { hidden = false, regenerating = false } = {}) {
     if (!hidden && !regenerating) $("#action").value = text;
     if (err.kind !== "aborted") {
       appendEntry(entryHtml({ kind: "notice", text: regenerating ? `The turn couldn't be written again: ${err.message}` : err.message }));
-      if (hidden && !regenerating) appendEntry(`<div class="entry"><button id="btn-retry-open" class="primary">Try starting the adventure again</button></div>`)
-        .querySelector("button").addEventListener("click", () => takeTurn(OPENING, { hidden: true }));
+      if (hidden && !regenerating) appendEntry(`<div class="entry"><button id="btn-retry-open" class="primary">Try starting ${chatting() ? "the conversation" : "the adventure"} again</button></div>`)
+        .querySelector("button").addEventListener("click", () => takeTurn(openingText(), { hidden: true }));
     }
     if (err.kind === "auth") openSettings();
     console.error(err);
@@ -484,7 +560,7 @@ async function takeTurn(text, { hidden = false, regenerating = false } = {}) {
 // that turn when the level was already reached then (so Undo keeps it).
 const putOff = new Set(); // choices the player chose to make later, this session
 async function offerGrowth(asked = false) {
-  if (!campaign || busy) return;
+  if (!campaign || busy || chatting()) return;
   const level = pendingGrowth(campaign.character)[0];
   const id = `${campaign.id}:${level}`;
   if (!level || (!asked && putOff.has(id))) return;
@@ -532,7 +608,7 @@ $("#btn-undo").addEventListener("click", async () => {
   setBusy(false);
   updateCost();
   if (cp.text) $("#action").value = cp.text;
-  else takeTurn(OPENING, { hidden: true }); // undoing the opening scene re-rolls it
+  else takeTurn(openingText(), { hidden: true }); // undoing the opening scene re-rolls it
 });
 
 $("#btn-home").addEventListener("click", () => { if (!busy) renderHome(); });
@@ -551,7 +627,9 @@ function renderSecrets() {
   $("#btn-outline").disabled = busy;
   $("#secret-view").hidden = !sec.outline && !sec.notes.length;
   $("#secret-view").open = false;
-  $("#secret-text").textContent = (sec.outline || "(No outline.)") + (sec.notes.length ? `\n\nNOTED DURING PLAY\n${sec.notes.map((n) => `- ${n}`).join("\n")}` : "");
+  $("#secret-text").textContent = chatting()
+    ? sec.notes.map((n) => `- ${n}`).join("\n")
+    : (sec.outline || "(No outline.)") + (sec.notes.length ? `\n\nNOTED DURING PLAY\n${sec.notes.map((n) => `- ${n}`).join("\n")}` : "");
 }
 
 $("#btn-outline").addEventListener("click", async () => {

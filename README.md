@@ -207,12 +207,14 @@ journal under "The story so far".
 
 ## Conversations with a character
 
-On the Claude page, a new game can be **a conversation with a character** instead of an adventure
+On both pages, a new game can be **a conversation with a character** instead of an adventure
 (`chat.js`, `chat-ui.js`). The AI plays one character from a card (name, appearance, personality,
 scenario, and optional first message, example dialogue and instructions), narrates the scene and plays
 minor characters; the player is a persona (name, appearance, background). There are no dice: the AI has
 only the journal (without places) and its secret notebook. Two original characters come with the app;
-the player's own characters and saved personas are kept in a `_library` record beside their adventures.
+the player's own characters and saved personas are kept in a `_library` record beside their adventures
+(on the Claude page) or in a `library` store in the browser's IndexedDB (standalone). `turn-kit.js` sets up
+what each turn sends for either mode, for both of the standalone page's AI services.
 Each chat keeps its own copy of the card. The content guidance is the same line as for adventures.
 
 ## The map of places

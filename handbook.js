@@ -324,8 +324,7 @@ ${table(["Type", "AC", "Hit points", "To hit", "Damage", "Talent (once per rest)
 
 <section id="hb-chat">
 <h2>Conversations with a character</h2>
-<p>Instead of an adventure, you can choose <strong>a conversation with a character</strong> when you begin
-(on the Claude page). The AI plays that character, narrates the scene, and plays anyone else the scenario needs.
+<p>Instead of an adventure, you can choose <strong>a conversation with a character</strong> when you begin. The AI plays that character, narrates the scene, and plays anyone else the scenario needs.
 There are no dice or rules: it's pure conversation and story.</p>
 <ul>
   <li><strong>The character:</strong> two come with the game, and you can write your own with <strong>＋ New character</strong>:
